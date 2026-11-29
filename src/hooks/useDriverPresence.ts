@@ -9,6 +9,11 @@ interface UseDriverPresenceOptions {
   location: [number, number] | null;
   destination: { lat: number; lng: number; name: string } | null;
   freeSeats: number;
+  /** Próxima parada real (recogida/bajada más cercana) — para que, si vas
+   *  en un "viaje en grupo", los demás coches la vean en su mapa (p. ej. si
+   *  paras en un restaurante, que les salga marcado también). Null cuando
+   *  no hay ninguna parada pendiente (solo queda llegar al destino). */
+  nextStop?: { lat: number; lng: number; name: string } | null;
 }
 
 const BROADCAST_INTERVAL_MS = 6000;
@@ -19,13 +24,15 @@ const BROADCAST_INTERVAL_MS = 6000;
  * descubrirlo ANTES de que exista ningún viaje en común (driver_locations
  * se queda para el seguimiento ya emparejados, ver useDriverTracking).
  */
-export function useDriverPresence({ tripId, enabled, location, destination, freeSeats }: UseDriverPresenceOptions) {
+export function useDriverPresence({ tripId, enabled, location, destination, freeSeats, nextStop }: UseDriverPresenceOptions) {
   const locationRef = useRef(location);
   useEffect(() => { locationRef.current = location; }, [location]);
   const destinationRef = useRef(destination);
   useEffect(() => { destinationRef.current = destination; }, [destination]);
   const seatsRef = useRef(freeSeats);
   useEffect(() => { seatsRef.current = freeSeats; }, [freeSeats]);
+  const nextStopRef = useRef(nextStop);
+  useEffect(() => { nextStopRef.current = nextStop; }, [nextStop]);
 
   useEffect(() => {
     if (!enabled || !tripId) return;
@@ -42,6 +49,9 @@ export function useDriverPresence({ tripId, enabled, location, destination, free
           destination_lng: destinationRef.current?.lng ?? null,
           destination_name: destinationRef.current?.name ?? null,
           free_seats: seatsRef.current,
+          next_stop_lat: nextStopRef.current?.lat ?? null,
+          next_stop_lng: nextStopRef.current?.lng ?? null,
+          next_stop_name: nextStopRef.current?.name ?? null,
           location_updated_at: new Date().toISOString(),
         })
         .eq('id', tripId)

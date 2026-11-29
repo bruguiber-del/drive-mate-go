@@ -38,7 +38,10 @@ import {
   buildUserMarkerEl,
   buildDriverMarkerEl,
   buildRoadAlertMarkerEl,
+  buildGroupPeerCarMarkerEl,
+  buildGroupPeerStopMarkerEl,
 } from '@/lib/mapMarkerElements';
+import type { GroupTripPeer } from '@/hooks/useGroupTripPeers';
 import { isImportantManeuver } from '@/lib/maneuverIcons';
 
 mapboxgl.accessToken = MAPBOX_TOKEN;
@@ -80,6 +83,9 @@ interface MapViewProps {
   driverLocation?: { latitude: number; longitude: number } | null;
   driverLocationHistory?: [number, number][];
   showDriverMarker?: boolean;
+  /** Coches de "viaje en grupo" — posición, próxima parada y destino de
+   *  cada uno, en un azul propio que no se confunde con tus propias chapas. */
+  groupPeers?: GroupTripPeer[];
   onCenterLocation?: () => void;
   isNavigating?: boolean;
   /** Perfil de ruta a usar: coche (con tráfico), a pie o bici. Por defecto coche. */
@@ -173,6 +179,7 @@ const MapView = ({
   driverLocation,
   driverLocationHistory,
   showDriverMarker,
+  groupPeers = [],
   isNavigating = false,
   travelMode = 'driving',
   waypointMarkers,
@@ -215,6 +222,10 @@ const MapView = ({
   const waypointMarkersRef = useRef<mapboxgl.Marker[]>([]);
   const previewMarkersRef = useRef<mapboxgl.Marker[]>([]);
   const roadAlertMarkersRef = useRef<mapboxgl.Marker[]>([]);
+  // Un coche + una parada/destino por cada compañero de "viaje en grupo",
+  // indexado por su trip_id — para poder quitar solo los de quien se vaya
+  // del grupo sin tocar los del resto.
+  const groupPeerMarkersRef = useRef<Map<string, { car: mapboxgl.Marker; stop: mapboxgl.Marker | null }>>(new Map());
 
   // Desliza el punto azul desde su última posición dibujada hasta `target`
   // en MARKER_SLIDE_MS, en vez de saltar de golpe en cuanto llega un fix de
@@ -1315,6 +1326,52 @@ const MapView = ({
       driverMarkerRef.current.setLngLat(lngLat);
     }
   }, [driverLocation, driverLocationHistory, showDriverMarker, mapReady, reportFollowing]);
+
+  // ── Coches de "viaje en grupo" ──────────────────────────────────────────
+  useEffect(() => {
+    if (!map.current || !mapReady) return;
+    const m = map.current;
+    const current = groupPeerMarkersRef.current;
+    const seenTripIds = new Set(groupPeers.map((p) => p.tripId));
+
+    // Quita a quien ya no esté en la lista (se fue del grupo, o perdimos su
+    // posición al dejar de ser miembros nosotros mismos).
+    for (const [tripId, markers] of current.entries()) {
+      if (!seenTripIds.has(tripId)) {
+        markers.car.remove();
+        markers.stop?.remove();
+        current.delete(tripId);
+      }
+    }
+
+    for (const peer of groupPeers) {
+      const stopPoint = peer.nextStop ?? peer.destination;
+      const stopLabel = peer.nextStop ? peer.nextStop.name : peer.destination ? `Destino: ${peer.destination.name}` : undefined;
+      let markers = current.get(peer.tripId);
+
+      if (peer.position) {
+        if (!markers) {
+          markers = { car: new mapboxgl.Marker({ element: buildGroupPeerCarMarkerEl(), anchor: 'center' }).setLngLat([peer.position.lng, peer.position.lat]).addTo(m), stop: null };
+          current.set(peer.tripId, markers);
+        } else {
+          markers.car.setLngLat([peer.position.lng, peer.position.lat]);
+        }
+      }
+
+      if (stopPoint) {
+        if (markers?.stop) {
+          markers.stop.setLngLat([stopPoint.lng, stopPoint.lat]);
+        } else if (markers) {
+          markers.stop = new mapboxgl.Marker({ element: buildGroupPeerStopMarkerEl(stopLabel), anchor: 'bottom' })
+            .setLngLat([stopPoint.lng, stopPoint.lat])
+            .addTo(m);
+        }
+      } else if (markers?.stop) {
+        markers.stop.remove();
+        markers.stop = null;
+      }
+    }
+  }, [groupPeers, mapReady]);
 
   // ── Ruta real del conductor hacia el punto de recogida (vista pasajero) ────
   const lastDriverRouteFetchRef = useRef<[number, number] | null>(null);

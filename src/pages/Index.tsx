@@ -9,6 +9,7 @@ import { useScheduledTrips } from "@/hooks/useScheduledTrips";
 import { useSavedPlaces, type SavedPlaceKind } from "@/hooks/useSavedPlaces";
 import SavedPlacesSheet from "@/components/SavedPlacesSheet";
 import JoinTripSheet from "@/components/JoinTripSheet";
+import GroupTripSheet from "@/components/GroupTripSheet";
 import RecurringTripsSheet from "@/components/RecurringTripsSheet";
 import GpsStatusBanner from "@/components/GpsStatusBanner";
 import { type SpeedInfo } from "@/components/SpeedometerBadge";
@@ -64,6 +65,7 @@ import { useIncomingRealRequests } from "@/hooks/useIncomingRealRequests";
 import { useDriverPresence } from "@/hooks/useDriverPresence";
 import { useRealDriverSearch, REAL_SEARCH_RADIUS_KM } from "@/hooks/useRealDriverSearch";
 import { useJoinedTripWatcher } from "@/hooks/useJoinedTripWatcher";
+import { useGroupTripPeers } from "@/hooks/useGroupTripPeers";
 // useNavigationSimulation removed: real GPS only for MVP
 import { useTripLifecycle } from "@/hooks/useTripLifecycle";
 import { useMultiPassengerTrip } from "@/hooks/useMultiPassengerTrip";
@@ -118,6 +120,10 @@ const Index = () => {
   // Quien prefiera caminar a un punto puede desactivarlo en sus ajustes.
   const [isDoorToDoor, setIsDoorToDoor] = useState(true);
   const [isPassengerMode, setIsPassengerMode] = useState(false);
+  const [isGroupMode, setIsGroupMode] = useState(false);
+  const [showGroupSheet, setShowGroupSheet] = useState(false);
+  const [groupId, setGroupId] = useState<string | null>(null);
+  const [groupCode, setGroupCode] = useState<string | null>(null);
   const [realUserLocation, setRealUserLocation] = useState<[number, number] | null>(null);
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>("searching");
   const [isFollowingMap, setIsFollowingMap] = useState(true);
@@ -420,14 +426,6 @@ const Index = () => {
   // Emite tu posición aproximada + destino mientras estás online, para que
   // un pasajero real pueda descubrirte antes de que exista ningún viaje en
   // común.
-  useDriverPresence({
-    tripId: driverOnlineTripId,
-    enabled: isDriverMode && nav.isNavigating,
-    location: realUserLocation,
-    destination: nav.destinationCoords,
-    freeSeats: multiTrip.freeSeats,
-  });
-
   // ── Trip lifecycle ──────────────────────────────────────────────────────────
   const trip = useTripLifecycle({
     isDriverMode,
@@ -643,6 +641,19 @@ const Index = () => {
     () => multiTrip.stops(driverPositionRef.current),
     [multiTrip.stops],
   );
+
+  // La próxima parada de verdad (la primera de la lista ya calculada) se
+  // manda en el mismo latido que ya emite posición/destino — así, en un
+  // "viaje en grupo", los demás coches la ven en su mapa (p. ej. si paras
+  // en un restaurante, les sale marcado también).
+  useDriverPresence({
+    tripId: driverOnlineTripId,
+    enabled: isDriverMode && nav.isNavigating,
+    location: realUserLocation,
+    destination: nav.destinationCoords,
+    freeSeats: multiTrip.freeSeats,
+    nextStop: multiStops[0] ? { lat: multiStops[0].lat, lng: multiStops[0].lng, name: multiStops[0].label } : null,
+  });
 
   const multiPassengerWaypoints = useMemo((): Waypoint[] | null => {
     if (trip.activeTripRole !== "driver" || !isMultiPassengerTripActive) return null;
@@ -1179,6 +1190,29 @@ const Index = () => {
     [toast],
   );
 
+  const handleLeaveGroup = useCallback(async () => {
+    if (trip.activeTripId) {
+      await supabase.from('group_trip_members').delete().eq('trip_id', trip.activeTripId);
+    }
+    setIsGroupMode(false);
+    setGroupId(null);
+    setGroupCode(null);
+  }, [trip.activeTripId]);
+
+  const handleGroupToggle = useCallback(() => {
+    if (isGroupMode) {
+      handleLeaveGroup();
+      return;
+    }
+    if (!isDriverMode) {
+      toast({ title: 'Activa primero el modo conductor', duration: 2500 });
+      return;
+    }
+    setIsPassengerMode(false);
+    setIsGroupMode(true);
+    setShowGroupSheet(true);
+  }, [isGroupMode, isDriverMode, handleLeaveGroup, toast]);
+
   const handleDriverToggle = useCallback(async () => {
     if (!isDriverMode) {
       if (!(await requireAuthOrRedirect())) return;
@@ -1193,8 +1227,10 @@ const Index = () => {
       setIsDriverMode(false);
       trip.endOnlineSession();
       setDriverOnlineTripId(null);
+      // Sin viaje de conductor ya no hay a qué grupo pertenecer.
+      if (isGroupMode) handleLeaveGroup();
     }
-  }, [isDriverMode, vehicles.vehicles.length, trip, requireAuthOrRedirect]);
+  }, [isDriverMode, vehicles.vehicles.length, trip, requireAuthOrRedirect, isGroupMode, handleLeaveGroup]);
 
   const handleVehicleSelected = useCallback(async () => {
     setShowVehicleManager(false);
@@ -1410,6 +1446,7 @@ const Index = () => {
       const next = !prev;
       if (next) {
         setIsDriverMode(false);
+        if (isGroupMode) handleLeaveGroup();
         toast({
           title: "Modo pasajero activado",
           description: "Elige tu destino arriba y buscaremos un conductor que vaya en esa dirección",
@@ -1420,7 +1457,7 @@ const Index = () => {
       }
       return next;
     });
-  }, [isPassengerMode, requireAuthOrRedirect, toast, driverSim, modals]);
+  }, [isPassengerMode, requireAuthOrRedirect, toast, driverSim, modals, isGroupMode, handleLeaveGroup]);
 
   // ── Guardado de ajustes del pasajero (origen, para otra persona, programar) ─
   const handlePassengerSettingsSave = useCallback(
@@ -1536,6 +1573,13 @@ const Index = () => {
   useJoinedTripWatcher(pendingJoinedRowId, (realTripId, driver) => {
     setPendingJoinedRowId(null);
     handleDriverMatched(realTripId, driver);
+  });
+
+  // ── Viaje en grupo: los demás coches del mismo grupo ───────────────────────
+  const { peers: groupPeers } = useGroupTripPeers({
+    groupId,
+    ownTripId: trip.activeTripId,
+    enabled: isGroupMode && !!groupId,
   });
 
   const showDriverOnMap = trip.showActiveTrip && trip.activeTripRole === "passenger";
@@ -1965,6 +2009,7 @@ const Index = () => {
         driverLocation={driverLocation ?? simulatedDriverPosition ?? nearbySearchingDriverPosition}
         driverLocationHistory={locationHistory}
         showDriverMarker={showDriverOnMap || !!nearbySearchingDriverPosition}
+        groupPeers={groupPeers}
         isNavigating={nav.isNavigating}
         travelMode={effectiveTravelMode}
         waypointMarkers={mapWaypointMarkers}
@@ -2154,6 +2199,9 @@ const Index = () => {
           isPassengerMode={isPassengerMode}
           onPassengerToggle={handlePassengerToggle}
           onOpenPassengerSettings={modals.openPassengerSettings}
+          isGroupMode={isGroupMode}
+          onGroupToggle={handleGroupToggle}
+          onOpenGroupSheet={() => setShowGroupSheet(true)}
           speedInfo={speedInfo}
           roadAlertLocation={realUserLocation}
           onReportRoadAlert={roadAlerts.reportAlert}
@@ -2342,6 +2390,18 @@ const Index = () => {
           setIsPassengerMode(true);
           setPendingJoinedRowId(tripPassengerId);
         }}
+      />
+
+      <GroupTripSheet
+        isOpen={showGroupSheet}
+        onClose={() => setShowGroupSheet(false)}
+        tripId={trip.activeTripId}
+        groupId={groupId}
+        groupCode={groupCode}
+        peers={groupPeers}
+        onGroupCreated={(newGroupId, code) => { setGroupId(newGroupId); setGroupCode(code); }}
+        onGroupJoined={(joinedGroupId) => setGroupId(joinedGroupId)}
+        onLeaveGroup={() => { handleLeaveGroup(); setShowGroupSheet(false); }}
       />
 
       <MatchPopup

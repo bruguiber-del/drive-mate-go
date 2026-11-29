@@ -3,6 +3,7 @@ import { Settings, Locate, Navigation, Compass } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import DriverToggle from "@/components/DriverToggle";
 import PassengerToggle from "@/components/PassengerToggle";
+import GroupToggle from "@/components/GroupToggle";
 import RoadAlertButton from "@/components/RoadAlertButton";
 import SpeedometerBadge, { type SpeedInfo } from "@/components/SpeedometerBadge";
 import type { RoadAlertKind } from "@/lib/roadAlerts";
@@ -18,6 +19,9 @@ interface BottomActionBarProps {
   isPassengerMode: boolean;
   onPassengerToggle: () => void;
   onOpenPassengerSettings: () => void;
+  isGroupMode: boolean;
+  onGroupToggle: () => void;
+  onOpenGroupSheet: () => void;
   /** Velocidad actual — null cuando no hay dato de GPS todavía. */
   speedInfo?: SpeedInfo | null;
   /** Posición real actual — para marcar dónde se avisa de un radar/policía/etc. */
@@ -41,6 +45,9 @@ const BottomActionBar = ({
   isPassengerMode,
   onPassengerToggle,
   onOpenPassengerSettings,
+  isGroupMode,
+  onGroupToggle,
+  onOpenGroupSheet,
   speedInfo,
   roadAlertLocation,
   onReportRoadAlert,
@@ -77,6 +84,14 @@ const BottomActionBar = ({
               bastante más arriba (overlayBottom propio), con un hueco
               mucho mayor que el de estos dos botones entre sí. */}
           {speedInfo && <SpeedometerBadge info={speedInfo} />}
+          <div className="flex items-center gap-2">
+            <GroupToggle isGroup={isGroupMode} onToggle={onGroupToggle} />
+            {isGroupMode && (
+              <Button variant="glass" size="icon" className="w-9 h-9" onClick={onOpenGroupSheet}>
+                <Settings className="w-4 h-4" />
+              </Button>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             <DriverToggle isDriver={isDriverMode} onToggle={onDriverToggle} />
             {isDriverMode && (
