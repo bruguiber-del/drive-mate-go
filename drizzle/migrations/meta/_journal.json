@@ -190,6 +190,20 @@
       "when": 1795105707260,
       "tag": "0026_saved_places_position",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795948645729,
+      "tag": "0027_group_trips_and_friend_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795948660830,
+      "tag": "0028_optimize_group_trip_access",
+      "breakpoints": true
     }
   ]
 }
