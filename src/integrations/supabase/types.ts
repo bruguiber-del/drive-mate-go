@@ -403,7 +403,6 @@ export type Database = {
           destination_name: string | null
           dropped_off_at: string | null
           id: string
-          is_friend: boolean
           origin_lat: number | null
           origin_lng: number | null
           origin_name: string | null
@@ -422,7 +421,6 @@ export type Database = {
           destination_name?: string | null
           dropped_off_at?: string | null
           id?: string
-          is_friend?: boolean
           origin_lat?: number | null
           origin_lng?: number | null
           origin_name?: string | null
@@ -441,7 +439,6 @@ export type Database = {
           destination_name?: string | null
           dropped_off_at?: string | null
           id?: string
-          is_friend?: boolean
           origin_lat?: number | null
           origin_lng?: number | null
           origin_name?: string | null
@@ -475,11 +472,7 @@ export type Database = {
           driver_lng: number | null
           free_seats: number | null
           id: string
-          invite_code: string | null
           location_updated_at: string | null
-          next_stop_lat: number | null
-          next_stop_lng: number | null
-          next_stop_name: string | null
           origin_lat: number | null
           origin_lng: number | null
           origin_name: string | null
@@ -501,11 +494,7 @@ export type Database = {
           driver_lng?: number | null
           free_seats?: number | null
           id?: string
-          invite_code?: string | null
           location_updated_at?: string | null
-          next_stop_lat?: number | null
-          next_stop_lng?: number | null
-          next_stop_name?: string | null
           origin_lat?: number | null
           origin_lng?: number | null
           origin_name?: string | null
@@ -527,11 +516,7 @@ export type Database = {
           driver_lng?: number | null
           free_seats?: number | null
           id?: string
-          invite_code?: string | null
           location_updated_at?: string | null
-          next_stop_lat?: number | null
-          next_stop_lng?: number | null
-          next_stop_name?: string | null
           origin_lat?: number | null
           origin_lng?: number | null
           origin_name?: string | null
@@ -543,69 +528,6 @@ export type Database = {
           status?: string
         }
         Relationships: []
-      }
-      group_trips: {
-        Row: {
-          code: string
-          created_at: string
-          creator_driver_id: string
-          id: string
-          status: string
-        }
-        Insert: {
-          code: string
-          created_at?: string
-          creator_driver_id: string
-          id?: string
-          status?: string
-        }
-        Update: {
-          code?: string
-          created_at?: string
-          creator_driver_id?: string
-          id?: string
-          status?: string
-        }
-        Relationships: []
-      }
-      group_trip_members: {
-        Row: {
-          driver_id: string
-          group_id: string
-          id: string
-          joined_at: string
-          trip_id: string
-        }
-        Insert: {
-          driver_id: string
-          group_id: string
-          id?: string
-          joined_at?: string
-          trip_id: string
-        }
-        Update: {
-          driver_id?: string
-          group_id?: string
-          id?: string
-          joined_at?: string
-          trip_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "group_trip_members_group_id_fkey"
-            columns: ["group_id"]
-            isOneToOne: false
-            referencedRelation: "group_trips"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "group_trip_members_trip_id_fkey"
-            columns: ["trip_id"]
-            isOneToOne: true
-            referencedRelation: "trips"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       vehicles: {
         Row: {
