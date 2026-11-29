@@ -9,8 +9,12 @@ export const OVERLAY_BOTTOM_PX = {
   /** Lupa de añadir parada (izquierda), justo encima del velocímetro (que a
    *  su vez ya está encima de los modos conductor/pasajero — ver
    *  BottomActionBar). 130 se quedaba tapado detrás del modo conductor en
-   *  cuanto el velocímetro pasó a formar parte de esa misma columna. */
-  addStopButton: 255,
+   *  cuanto el velocímetro pasó a formar parte de esa misma columna; luego,
+   *  al meter ahí mismo una fila más (el botón de "Viaje en grupo", encima
+   *  de Modo conductor), esa columna volvió a crecer y 255 se quedaba
+   *  corto otra vez — +56 por la fila nueva (altura del botón + el hueco
+   *  entre filas). */
+  addStopButton: 311,
   /** Chapas de recogida/bajada de pasajeros (derecha), encima del zoom. */
   stopPills: 160,
   /** Total "Compensado" centrado abajo. */
