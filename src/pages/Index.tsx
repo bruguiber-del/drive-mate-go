@@ -8,6 +8,7 @@ import { useRecurringTrips } from "@/hooks/useRecurringTrips";
 import { useScheduledTrips } from "@/hooks/useScheduledTrips";
 import { useSavedPlaces, type SavedPlaceKind } from "@/hooks/useSavedPlaces";
 import SavedPlacesSheet from "@/components/SavedPlacesSheet";
+import JoinTripSheet from "@/components/JoinTripSheet";
 import RecurringTripsSheet from "@/components/RecurringTripsSheet";
 import GpsStatusBanner from "@/components/GpsStatusBanner";
 import { type SpeedInfo } from "@/components/SpeedometerBadge";
@@ -62,6 +63,7 @@ import type { SimulatedPassenger, PassengerReceipt } from "@/hooks/usePassengerS
 import { useIncomingRealRequests } from "@/hooks/useIncomingRealRequests";
 import { useDriverPresence } from "@/hooks/useDriverPresence";
 import { useRealDriverSearch, REAL_SEARCH_RADIUS_KM } from "@/hooks/useRealDriverSearch";
+import { useJoinedTripWatcher } from "@/hooks/useJoinedTripWatcher";
 // useNavigationSimulation removed: real GPS only for MVP
 import { useTripLifecycle } from "@/hooks/useTripLifecycle";
 import { useMultiPassengerTrip } from "@/hooks/useMultiPassengerTrip";
@@ -69,7 +71,7 @@ import { useNavigationState } from "@/hooks/useNavigationState";
 import type { TravelMode } from "@/hooks/useRouting";
 import { useUIModals } from "@/hooks/useUIModals";
 import { useVehicles } from "@/hooks/useVehicles";
-import { useDriverSimulation } from "@/hooks/useDriverSimulation";
+import { useDriverSimulation, type SimulatedDriver } from "@/hooks/useDriverSimulation";
 import { useFuelPricesAlongRoute } from "@/hooks/useFuelPricesAlongRoute";
 import { calculateCostPerKm } from "@/lib/vehiclePricing";
 
@@ -102,6 +104,7 @@ const Index = () => {
   const [driverOnlineTripId, setDriverOnlineTripId] = useState<string | null>(null);
   const [showRecurringTrips, setShowRecurringTrips] = useState(false);
   const [showSavedPlaces, setShowSavedPlaces] = useState(false);
+  const [showJoinTrip, setShowJoinTrip] = useState(false);
   const [savedPlacesInitialKind, setSavedPlacesInitialKind] = useState<SavedPlaceKind | null>(null);
   /** Lo que el pasajero pidió al buscar conductor — antes se guardaba y no
    *  filtraba nada. */
@@ -1258,6 +1261,11 @@ const Index = () => {
         setShowSavedPlaces(true);
         return;
       }
+      if (section === "join-trip") {
+        modals.closeSettingsMenu();
+        setShowJoinTrip(true);
+        return;
+      }
       modals.handleMenuNavigate(section);
     },
     [modals],
@@ -1488,6 +1496,20 @@ const Index = () => {
     return () => clearInterval(id);
   }, [passengerTripSetup.scheduledAt]);
 
+  // Mismo resultado tanto si te emparejó la búsqueda normal como si entraste
+  // por un enlace de invitación (useJoinedTripWatcher, más abajo) — en los
+  // dos casos acaba en un SimulatedDriver con datos reales.
+  const handleDriverMatched = useCallback(
+    (realTripId: string, driver: SimulatedDriver) => {
+      driverSim.setRealDriver(driver);
+      trip.confirmRealMatch(realTripId);
+      driverAcceptedAtRef.current = Date.now();
+      driverNoShowNotifiedRef.current = false;
+      toast({ title: "Conductor encontrado", description: "Tu conductor va hacia ti", duration: 2000 });
+    },
+    [driverSim, trip, toast],
+  );
+
   // ── Búsqueda de conductor en modo pasajero: conductores reales cercanos ────
   const driverSearchEnabled =
     isPassengerMode && nav.isNavigating && !trip.showActiveTrip && !isScheduledPending && !driverSim.currentDriver;
@@ -1506,13 +1528,14 @@ const Index = () => {
     // puesto su nombre en el perfil, mejor "Pasajero" que su correo.
     passengerName: profile?.fullName || "Pasajero",
     preferences: passengerPreferences,
-    onMatched: (realTripId, driver) => {
-      driverSim.setRealDriver(driver);
-      trip.confirmRealMatch(realTripId);
-      driverAcceptedAtRef.current = Date.now();
-      driverNoShowNotifiedRef.current = false;
-      toast({ title: "Conductor encontrado", description: "Tu conductor va hacia ti", duration: 2000 });
-    },
+    onMatched: handleDriverMatched,
+  });
+
+  // ── Unido por enlace de invitación: espera a que el conductor acepte ───────
+  const [pendingJoinedRowId, setPendingJoinedRowId] = useState<string | null>(null);
+  useJoinedTripWatcher(pendingJoinedRowId, (realTripId, driver) => {
+    setPendingJoinedRowId(null);
+    handleDriverMatched(realTripId, driver);
   });
 
   const showDriverOnMap = trip.showActiveTrip && trip.activeTripRole === "passenger";
@@ -2260,6 +2283,7 @@ const Index = () => {
         isOpen={modals.showDriverSettings}
         onClose={modals.closeDriverSettings}
         initialSettings={driverSettings}
+        tripId={trip.activeTripId}
         costPerKm={liveCostPerKm ?? vehicles.activeVehicle?.costPerKm}
         fuelPriceInfo={(() => {
           const vehicle = vehicles.activeVehicle;
@@ -2307,6 +2331,17 @@ const Index = () => {
         currentLocation={realUserLocation}
         places={savedPlaces}
         initialKind={savedPlacesInitialKind}
+      />
+
+      <JoinTripSheet
+        isOpen={showJoinTrip}
+        onClose={() => setShowJoinTrip(false)}
+        userLocation={realUserLocation}
+        onJoined={(tripPassengerId) => {
+          setIsDriverMode(false);
+          setIsPassengerMode(true);
+          setPendingJoinedRowId(tripPassengerId);
+        }}
       />
 
       <MatchPopup

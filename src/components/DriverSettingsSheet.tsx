@@ -1,9 +1,11 @@
 import { useState, useCallback, useMemo } from 'react';
-import { Users, Timer, PawPrint, Baby, MapPin, User, Euro, Save, Info, CalendarClock, ChevronRight } from 'lucide-react';
+import { Users, Timer, PawPrint, Baby, MapPin, User, Euro, Save, Info, CalendarClock, ChevronRight, Heart, Share2, Copy, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { calculatePrice, PET_SURCHARGE, CHILD_SEAT_SURCHARGE } from '@/lib/priceCalculator';
 import StripeConnectCard from '@/components/StripeConnectCard';
+import { supabase } from '@/integrations/supabase/client';
+import { useToast } from '@/components/ui/use-toast';
 import {
   Drawer,
   DrawerContent,
@@ -37,9 +39,95 @@ interface DriverSettingsSheetProps {
   /** Abre la pantalla de viajes habituales — es lo primero que se ve en
    *  estos ajustes, antes incluso que la compensación. */
   onOpenRecurringTrips: () => void;
+  /** Viaje activo de esta sesión de conducción — hace falta para generar el
+   *  código de invitación de amigo. Null si todavía no hay (no debería
+   *  pasar: se crea en el mismo instante en que se activa modo conductor). */
+  tripId?: string | null;
 }
 
-const DriverSettingsSheet = ({ isOpen, onClose, onSave, initialSettings, costPerKm, fuelPriceInfo, onOpenRecurringTrips }: DriverSettingsSheetProps) => {
+/** Código para que un amigo se una directamente a este coche, sin pasar
+ *  por la búsqueda de conductor cercano — disponible en cualquier viaje,
+ *  no solo dentro de "viaje en grupo". */
+const InviteFriendCard = ({ tripId }: { tripId?: string | null }) => {
+  const { toast } = useToast();
+  const [loading, setLoading] = useState(false);
+  const [code, setCode] = useState<string | null>(null);
+
+  const handleGetCode = useCallback(async () => {
+    if (!tripId) return;
+    setLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('trip-invite-code', { body: { tripId } });
+      const result = data as { code?: string; error?: string } | null;
+      if (error || !result?.code) {
+        toast({ title: 'No se pudo generar el código', description: result?.error ?? 'Inténtalo de nuevo', duration: 3000 });
+        return;
+      }
+      setCode(result.code);
+    } finally {
+      setLoading(false);
+    }
+  }, [tripId, toast]);
+
+  const shareText = code
+    ? `Únete a mi viaje en VIMATCH — código ${code}. Ábrelo en la app, en "Unirme a un viaje", y te pongo el precio amistoso.`
+    : '';
+
+  const handleShare = useCallback(async () => {
+    if (!code) return;
+    try {
+      if (navigator.share) {
+        await navigator.share({ text: shareText });
+        return;
+      }
+    } catch {
+      /* el usuario canceló el share nativo — no es un fallo real */
+    }
+    try {
+      await navigator.clipboard.writeText(shareText);
+      toast({ title: 'Copiado — pégalo donde quieras mandarlo', duration: 2000 });
+    } catch {
+      toast({ title: 'No se pudo copiar', duration: 2000 });
+    }
+  }, [code, shareText, toast]);
+
+  return (
+    <div className="glass rounded-xl p-3 mb-4">
+      <div className="flex items-center gap-2 mb-1.5">
+        <Heart className="w-4 h-4 text-primary" />
+        <p className="text-sm font-semibold text-foreground">Invitar a un amigo</p>
+      </div>
+      <p className="text-[11px] text-muted-foreground mb-2">
+        Se une directamente a tu coche, sin buscar conductor — le pones tú el precio (o gratis).
+      </p>
+      {code ? (
+        <div className="flex items-center gap-2">
+          <p className="flex-1 text-center text-xl font-bold tracking-[0.3em] text-foreground bg-muted rounded-lg py-2">
+            {code}
+          </p>
+          <Button type="button" variant="outline" size="icon" onClick={handleShare} aria-label="Compartir código">
+            <Share2 className="w-4 h-4" />
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={() => navigator.clipboard.writeText(code).then(() => toast({ title: 'Código copiado', duration: 1500 }))}
+            aria-label="Copiar código"
+          >
+            <Copy className="w-4 h-4" />
+          </Button>
+        </div>
+      ) : (
+        <Button type="button" variant="outline" size="sm" className="w-full" disabled={loading || !tripId} onClick={handleGetCode}>
+          {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Generar código para compartir'}
+        </Button>
+      )}
+    </div>
+  );
+};
+
+const DriverSettingsSheet = ({ isOpen, onClose, onSave, initialSettings, costPerKm, fuelPriceInfo, onOpenRecurringTrips, tripId }: DriverSettingsSheetProps) => {
   const [seats, setSeats] = useState(initialSettings?.seats ?? 3);
   const [maxDetour, setMaxDetour] = useState(initialSettings?.maxDetour ?? 5);
   const [doorToDoor, setDoorToDoor] = useState(initialSettings?.doorToDoor ?? true);
@@ -95,6 +183,8 @@ const DriverSettingsSheet = ({ isOpen, onClose, onSave, initialSettings, costPer
              incluso que la compensación, porque sin ella da igual lo que
              se calcule, no hay forma real de cobrarlo. */}
           <StripeConnectCard />
+
+          <InviteFriendCard tripId={tripId} />
 
           {/* Section 1: Compensation - TOP PRIORITY */}
           <div className="bg-gradient-to-r from-success/20 to-primary/20 rounded-xl p-3 mb-4">
