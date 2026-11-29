@@ -880,6 +880,13 @@ const Index = () => {
         const tripPassengerId = trip.getTripPassengerDbId(p.id);
         if (!tripPassengerId) continue;
         const amountCents = Math.round(p.receipt.passengerPrice * 100);
+        // Un amigo a precio 0 no tiene nada que cobrar — ni falta retención
+        // (ya se saltó al aceptarlo) ni tiene sentido llamar a Stripe, que
+        // además rechaza cualquier importe de 0 con un error genérico.
+        if (amountCents <= 0) {
+          toast({ title: `Viaje con ${p.name}: gratis`, duration: 2200 });
+          continue;
+        }
         const applicationFeeAmountCents = Math.round(
           (p.receipt.commissionAmount + p.receipt.driverCommissionShare) * 100,
         );

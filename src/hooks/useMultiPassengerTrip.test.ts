@@ -136,4 +136,50 @@ describe("useMultiPassengerTrip", () => {
     const soloTripShare = (10 * 0.26) / 2;
     expect(afterDropoff).toBeCloseTo(soloTripShare - driverCommissionShareFor(soloTripShare), 2);
   });
+
+  it("gives a friend the recommended (no-commission) price by default", () => {
+    const { result } = renderHook(() => useMultiPassengerTrip({ seats: 3 }));
+    act(() => result.current.acceptPassenger(makePassenger("amigo", { isFriend: true, tripDistanceKm: 10, detourKm: 0, costPerKm: 0.26 })));
+    const friend = result.current.passengers[0].passenger;
+    // Solo: factor = 1 + 1 = 2, basePrice = tripShare (sin desvío/extras), sin comisión.
+    const recommended = (10 * 0.26) / 2;
+    expect(friend.compensation).toBeCloseTo(recommended, 2);
+    expect(friend.receipt.passengerPrice).toBeCloseTo(recommended, 2);
+    expect(friend.receipt.commissionAmount).toBe(0);
+    expect(friend.receipt.driverCommissionShare).toBe(0);
+    expect(result.current.recommendedFriendTotal).toBeCloseTo(recommended, 2);
+  });
+
+  it("lets the driver override the friend total, including free (0)", () => {
+    const { result } = renderHook(() => useMultiPassengerTrip({ seats: 3 }));
+    act(() => result.current.acceptPassenger(makePassenger("amigo", { isFriend: true, tripDistanceKm: 10, detourKm: 0, costPerKm: 0.26 })));
+    act(() => result.current.setFriendTotal(10));
+    expect(result.current.passengers[0].passenger.compensation).toBeCloseTo(10, 2);
+
+    act(() => result.current.setFriendTotal(0));
+    expect(result.current.passengers[0].passenger.compensation).toBe(0);
+    expect(result.current.passengers[0].passenger.receipt.passengerPrice).toBe(0);
+  });
+
+  it("splits one friend total evenly between several friends in the same car", () => {
+    const { result } = renderHook(() => useMultiPassengerTrip({ seats: 3 }));
+    act(() => result.current.acceptPassenger(makePassenger("amigo1", { isFriend: true })));
+    act(() => result.current.acceptPassenger(makePassenger("amigo2", { isFriend: true })));
+    act(() => result.current.setFriendTotal(10));
+    for (const tracked of result.current.passengers) {
+      expect(tracked.passenger.compensation).toBeCloseTo(5, 2);
+    }
+  });
+
+  it("still counts a friend toward the occupancy split for a paying stranger in the same car", () => {
+    const { result } = renderHook(() => useMultiPassengerTrip({ seats: 3 }));
+    act(() => result.current.acceptPassenger(makePassenger("amigo", { isFriend: true, tripDistanceKm: 10, detourKm: 0, costPerKm: 0.26 })));
+    act(() => result.current.acceptPassenger(makePassenger("desconocido", { tripDistanceKm: 10, detourKm: 0, costPerKm: 0.26 })));
+    const stranger = result.current.passengers.find((p) => p.passenger.id === "desconocido")!.passenger;
+    // 2 ocupantes + el conductor = factor 3, no 2 — el amigo cuenta como ocupante.
+    const sharedTripShare = (10 * 0.26) / 3;
+    expect(stranger.compensation).toBeCloseTo(sharedTripShare - driverCommissionShareFor(sharedTripShare), 2);
+    // El desconocido sigue pagando comisión normal, el amigo no la afecta.
+    expect(stranger.receipt.commissionAmount).toBeGreaterThan(0);
+  });
 });

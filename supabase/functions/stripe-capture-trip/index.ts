@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
 
   const { data: row } = await admin
     .from("trip_passengers")
-    .select("id, stripe_payment_intent_id, trips!inner(driver_id)")
+    .select("id, is_friend, stripe_payment_intent_id, trips!inner(driver_id)")
     .eq("id", tripPassengerId)
     .maybeSingle();
 
@@ -60,6 +60,17 @@ Deno.serve(async (req) => {
   }
   if (!row.stripe_payment_intent_id) {
     return json({ error: "este tramo no tiene ninguna retención que capturar" }, 400);
+  }
+  // No se recalcula el precio aquí (depende de la ocupación real en el
+  // momento, que solo conoce el cliente), pero sí se comprueba que la
+  // comisión declarada cuadra con is_friend: sin esto, cualquier cliente
+  // podría mandar applicationFeeAmountCents=0 para un pasajero normal y
+  // quedarse la comisión de VIMATCH.
+  if (!row.is_friend && applicationFeeAmountCents <= 0) {
+    return json({ error: "un pasajero normal no puede ir sin comisión" }, 400);
+  }
+  if (row.is_friend && applicationFeeAmountCents !== 0) {
+    return json({ error: "un amigo no lleva comisión" }, 400);
   }
 
   // Nunca se pide más de lo que se retuvo al aceptar — si el importe final

@@ -66,6 +66,12 @@ export interface SimulatedPassenger {
    *  actualiza esa fila en vez de insertar una nueva. */
   realRequestId?: string;
   realPassengerId?: string;
+  /** Pasajero marcado como amigo (llegó por enlace de invitación, o el
+   *  conductor lo marcó a mano dentro de un viaje en grupo): su precio no
+   *  lo calcula la fórmula normal, lo decide el conductor, y VIMATCH no se
+   *  queda comisión de esa parte. Ver recomputeCompensation en
+   *  useMultiPassengerTrip.ts. */
+  isFriend?: boolean;
 }
 
 /** Pasajero ya aceptado/a bordo — la forma mínima que hace falta para medir

@@ -19,15 +19,27 @@ export interface TrackedPassenger {
  *  ESE MOMENTO — así que si sube o baja alguien, el precio de TODOS los
  *  demás tiene que recalcularse con la nueva ocupación, no quedarse
  *  congelado con el que tenían al emparejar. Antes el precio nunca se
- *  tocaba después de aceptarlo. */
+ *  tocaba después de aceptarlo.
+ *
+ *  Los pasajeros marcados `isFriend` SIGUEN contando en `passengerCount`
+ *  (para que el reparto de los demás, de pago normal, sea el real), pero su
+ *  propio precio no sale de la fórmula: la fórmula solo sirve aquí para
+ *  calcular `recommendedFriendTotal` (una sugerencia, la suma de lo que
+ *  costaría de verdad llevarlos sin margen de VIMATCH), y el precio final
+ *  que de verdad pagan es `friendTotalOverride` (lo que decida el
+ *  conductor, incluido 0 = gratis) repartido a partes iguales entre todos
+ *  los amigos del coche — sin comisión. */
 function recomputeCompensation(
   entries: Record<string, TrackedPassenger>,
-): Record<string, TrackedPassenger> {
+  friendTotalOverride: number | null,
+): { entries: Record<string, TrackedPassenger>; recommendedFriendTotal: number } {
   const passengerCount = Math.min(4, Math.max(1, Object.keys(entries).length)) as 1 | 2 | 3 | 4;
-  const next: Record<string, TrackedPassenger> = {};
+  const pricingById: Record<string, ReturnType<typeof calculatePrice>> = {};
+  const friendIds: string[] = [];
+
   for (const [id, tracked] of Object.entries(entries)) {
     const p = tracked.passenger;
-    const pricing = calculatePrice({
+    pricingById[id] = calculatePrice({
       distanceKm: p.tripDistanceKm,
       detourKm: p.detourKm,
       passengerCount,
@@ -36,25 +48,37 @@ function recomputeCompensation(
       hasPet: p.acceptsPets,
       hasChildSeat: p.hasChildSeat,
     });
+    if (p.isFriend) friendIds.push(id);
+  }
+
+  const recommendedFriendTotal = friendIds.reduce((sum, id) => sum + pricingById[id].basePrice, 0);
+  const effectiveFriendTotal = friendTotalOverride ?? recommendedFriendTotal;
+  const perFriendShare = friendIds.length > 0 ? effectiveFriendTotal / friendIds.length : 0;
+
+  const next: Record<string, TrackedPassenger> = {};
+  for (const [id, tracked] of Object.entries(entries)) {
+    const p = tracked.passenger;
+    const pricing = pricingById[id];
+    const isFriend = p.isFriend ?? false;
     next[id] = {
       ...tracked,
       passenger: {
         ...p,
-        compensation: pricing.driverIncome,
+        compensation: isFriend ? perFriendShare : pricing.driverIncome,
         receipt: {
-          passengerPrice: pricing.passengerPrice,
+          passengerPrice: isFriend ? perFriendShare : pricing.passengerPrice,
           totalCost: pricing.totalCost,
           occupants: passengerCount + 1,
           tripShare: pricing.tripShare,
           detourCharge: pricing.detourCharge,
           extrasSurcharge: pricing.extrasSurcharge,
-          commissionAmount: pricing.commissionAmount,
-          driverCommissionShare: pricing.driverCommissionShare,
+          commissionAmount: isFriend ? 0 : pricing.commissionAmount,
+          driverCommissionShare: isFriend ? 0 : pricing.driverCommissionShare,
         },
       },
     };
   }
-  return next;
+  return { entries: next, recommendedFriendTotal };
 }
 
 interface UseMultiPassengerTripOptions {
@@ -71,6 +95,10 @@ interface UseMultiPassengerTripOptions {
  */
 export function useMultiPassengerTrip({ seats }: UseMultiPassengerTripOptions) {
   const [tracked, setTracked] = useState<Record<string, TrackedPassenger>>({});
+  // Total único a repartir entre TODOS los amigos del coche — null significa
+  // "todavía no lo ha tocado el conductor, usa el recomendado".
+  const [friendTotalOverride, setFriendTotalOverride] = useState<number | null>(null);
+  const [recommendedFriendTotal, setRecommendedFriendTotal] = useState(0);
 
   const passengers = useMemo(() => Object.values(tracked), [tracked]);
 
@@ -88,11 +116,24 @@ export function useMultiPassengerTrip({ seats }: UseMultiPassengerTripOptions) {
           ...prev,
           [passenger.id]: { passenger, status: 'waiting_pickup' },
         };
-        return recomputeCompensation(withNew);
+        const result = recomputeCompensation(withNew, friendTotalOverride);
+        setRecommendedFriendTotal(result.recommendedFriendTotal);
+        return result.entries;
       });
     },
-    [seats],
+    [seats, friendTotalOverride],
   );
+
+  /** El conductor pone (o borra, con null) el total amistoso a repartir
+   *  entre los amigos que lleve ahora mismo en el coche. */
+  const setFriendTotal = useCallback((euros: number | null) => {
+    setFriendTotalOverride(euros);
+    setTracked((prev) => {
+      const result = recomputeCompensation(prev, euros);
+      setRecommendedFriendTotal(result.recommendedFriendTotal);
+      return result.entries;
+    });
+  }, []);
 
   /** Orden de paradas restante, recalculado cada vez que cambian los pasajeros. */
   const stops = useCallback(
@@ -142,15 +183,24 @@ export function useMultiPassengerTrip({ seats }: UseMultiPassengerTripOptions) {
   }, []);
 
   /** Baja a todos los pasajeros de esta parada — libera sus plazas ya mismo. */
-  const confirmDropoff = useCallback((passengerIds: string[]) => {
-    setTracked((prev) => {
-      const next = { ...prev };
-      for (const id of passengerIds) delete next[id];
-      return recomputeCompensation(next);
-    });
-  }, []);
+  const confirmDropoff = useCallback(
+    (passengerIds: string[]) => {
+      setTracked((prev) => {
+        const next = { ...prev };
+        for (const id of passengerIds) delete next[id];
+        const result = recomputeCompensation(next, friendTotalOverride);
+        setRecommendedFriendTotal(result.recommendedFriendTotal);
+        return result.entries;
+      });
+    },
+    [friendTotalOverride],
+  );
 
-  const reset = useCallback(() => setTracked({}), []);
+  const reset = useCallback(() => {
+    setTracked({});
+    setFriendTotalOverride(null);
+    setRecommendedFriendTotal(0);
+  }, []);
 
   return {
     passengers,
@@ -161,5 +211,12 @@ export function useMultiPassengerTrip({ seats }: UseMultiPassengerTripOptions) {
     confirmPickup,
     confirmDropoff,
     reset,
+    /** Suma de lo que costaría de verdad (sin comisión) llevar a los amigos
+     *  del coche ahora mismo — para enseñarlo como sugerencia editable. */
+    recommendedFriendTotal,
+    /** El total que de verdad se reparte entre los amigos — null si el
+     *  conductor no lo ha tocado (se usa el recomendado). */
+    friendTotalOverride,
+    setFriendTotal,
   };
 }

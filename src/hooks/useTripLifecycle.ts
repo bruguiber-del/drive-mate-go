@@ -186,7 +186,11 @@ export function useTripLifecycle({
             // ahí cuánto le iba a costar de verdad.
             const { error } = await supabase
               .from('trip_passengers')
-              .update({ price: simulatedPassenger.receipt.passengerPrice, status: 'waiting_pickup' })
+              .update({
+                price: simulatedPassenger.receipt.passengerPrice,
+                status: 'waiting_pickup',
+                is_friend: simulatedPassenger.isFriend ?? false,
+              })
               .eq('id', simulatedPassenger.realRequestId);
             if (!error) {
               tripPassengerId = simulatedPassenger.realRequestId;
@@ -222,6 +226,7 @@ export function useTripLifecycle({
                 destination_lng: simulatedPassenger.destination.lng,
                 price: simulatedPassenger.compensation,
                 status: 'waiting_pickup',
+                is_friend: simulatedPassenger.isFriend ?? false,
               })
               .select('id')
               .single();
@@ -237,6 +242,12 @@ export function useTripLifecycle({
           // el importe final real y lo que sobre se libera solo.
           if (tripPassengerId) {
             simToDbIdRef.current.set(simulatedPassenger.id, tripPassengerId);
+          }
+          // Un amigo a precio 0 (gratis) no necesita ni retención ni cobro —
+          // no tiene sentido pedirle a Stripe que retenga nada por un viaje
+          // que no va a costarle un céntimo.
+          const isFreeFriend = (simulatedPassenger.isFriend ?? false) && simulatedPassenger.receipt.passengerPrice <= 0;
+          if (tripPassengerId && !isFreeFriend) {
             const holdKm = simulatedPassenger.tripDistanceKm + simulatedPassenger.detourKm;
             const holdAmountCents = Math.max(
               MIN_HOLD_AMOUNT_CENTS,
