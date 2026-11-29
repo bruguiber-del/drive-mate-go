@@ -20,6 +20,7 @@ interface TripPassengerRow {
   destination_lat: number | null;
   destination_lng: number | null;
   status: string;
+  is_friend: boolean;
 }
 
 interface UseIncomingRealRequestsOptions {
@@ -160,6 +161,7 @@ export function useIncomingRealRequests({
         },
         realRequestId: row.id,
         realPassengerId: row.passenger_id,
+        isFriend: row.is_friend,
       };
 
       setCurrentRequest(passenger);

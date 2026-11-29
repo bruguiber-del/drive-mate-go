@@ -577,8 +577,19 @@ const Index = () => {
   // MatchPopup solo se abre en modo conductor (ver passengerSimEnabled más
   // abajo), así que esto solo construye la chapa de un pasajero simulado
   // nuevo — nunca se ve desde el lado del pasajero.
+  // Solo para un amigo pendiente de aceptar (todavía no existe en
+  // multiTrip.passengers, así que su recomendado no sale de ahí): se
+  // guarda aparte mientras el conductor lo edita en el propio popup, y se
+  // manda a multiTrip.acceptPassenger en el mismo toque de "Aceptar".
+  const [pendingFriendTotal, setPendingFriendTotal] = useState<number | null>(null);
+  useEffect(() => {
+    setPendingFriendTotal(null);
+  }, [simulatedPassenger?.id]);
+
   const currentMatchData = useMemo(() => {
     if (!simulatedPassenger) return undefined;
+    const recommendedFriendTotal =
+      simulatedPassenger.receipt.tripShare + simulatedPassenger.receipt.detourCharge + simulatedPassenger.receipt.extrasSurcharge;
     return {
       userName: simulatedPassenger.name,
       detourMinutes: simulatedPassenger.detourMinutes,
@@ -586,6 +597,8 @@ const Index = () => {
       compensation: simulatedPassenger.compensation,
       acceptsPets: simulatedPassenger.acceptsPets,
       hasChildSeat: simulatedPassenger.hasChildSeat,
+      isFriend: simulatedPassenger.isFriend,
+      recommendedFriendTotal,
     };
   }, [simulatedPassenger]);
 
@@ -1268,7 +1281,10 @@ const Index = () => {
       setAcceptedPassenger(simulatedPassenger);
       // Se añade a la cola real de pasajeros a bordo — puede haber ya otro
       // camino a su parada, o incluso ya recogido, sin que esto lo pise.
-      multiTrip.acceptPassenger(simulatedPassenger);
+      // Si es un amigo y se editó el total en el propio popup, se manda
+      // aquí mismo (no vale llamar antes a setFriendTotal por separado: el
+      // estado de React no llegaría a tiempo para este mismo aceptar).
+      multiTrip.acceptPassenger(simulatedPassenger, simulatedPassenger.isFriend ? pendingFriendTotal : undefined);
       passengerAcceptedAtRef.current.set(simulatedPassenger.id, Date.now());
       setIsMultiPassengerTripActive(true);
       setTripPassengerHistory((prev) =>
@@ -1276,7 +1292,7 @@ const Index = () => {
       );
     }
     trip.handleMatchAccept();
-  }, [modals, trip, isDriverMode, simulatedPassenger, multiTrip]);
+  }, [modals, trip, isDriverMode, simulatedPassenger, multiTrip, pendingFriendTotal]);
 
   // El conductor cancela SOLO el tramo de ese pasajero (p. ej. no se
   // presentó) — no toca su propio viaje ni al resto de pasajeros a bordo.
@@ -2298,6 +2314,7 @@ const Index = () => {
         onAccept={handleMatchAcceptAndClose}
         onReject={handleMatchReject}
         matchData={currentMatchData}
+        onFriendTotalChange={setPendingFriendTotal}
       />
 
       <SettingsMenu

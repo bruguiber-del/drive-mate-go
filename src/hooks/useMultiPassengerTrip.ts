@@ -108,7 +108,13 @@ export function useMultiPassengerTrip({ seats }: UseMultiPassengerTripOptions) {
   const freeSeats = Math.max(0, seats - passengers.length);
 
   const acceptPassenger = useCallback(
-    (passenger: SimulatedPassenger) => {
+    // `friendTotalForThisAccept`: si justo este pasajero es un amigo cuyo
+    // total se editó en el propio popup de aceptar (antes de que exista
+    // como tracked), hace falta pasarlo aquí mismo — llamar primero a
+    // setFriendTotal y aceptar justo después no vale, porque el estado de
+    // React no se actualiza a tiempo entre las dos llamadas (se seguiría
+    // usando el friendTotalOverride de ANTES en este mismo acceptPassenger).
+    (passenger: SimulatedPassenger, friendTotalForThisAccept?: number | null) => {
       setTracked((prev) => {
         if (Object.keys(prev).length >= seats) return prev;
         if (prev[passenger.id]) return prev;
@@ -116,8 +122,10 @@ export function useMultiPassengerTrip({ seats }: UseMultiPassengerTripOptions) {
           ...prev,
           [passenger.id]: { passenger, status: 'waiting_pickup' },
         };
-        const result = recomputeCompensation(withNew, friendTotalOverride);
+        const overrideToUse = friendTotalForThisAccept !== undefined ? friendTotalForThisAccept : friendTotalOverride;
+        const result = recomputeCompensation(withNew, overrideToUse);
         setRecommendedFriendTotal(result.recommendedFriendTotal);
+        if (friendTotalForThisAccept !== undefined) setFriendTotalOverride(friendTotalForThisAccept);
         return result.entries;
       });
     },
