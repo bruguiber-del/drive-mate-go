@@ -5,6 +5,7 @@ import DriverToggle from "@/components/DriverToggle";
 import PassengerToggle from "@/components/PassengerToggle";
 import GroupToggle from "@/components/GroupToggle";
 import RoadAlertButton from "@/components/RoadAlertButton";
+import SpotifyJamButton from "@/components/SpotifyJamButton";
 import SpeedometerBadge, { type SpeedInfo } from "@/components/SpeedometerBadge";
 import type { RoadAlertKind } from "@/lib/roadAlerts";
 import { OVERLAY_BOTTOM_PX, overlayBottom } from "@/lib/overlayLayout";
@@ -121,6 +122,7 @@ const BottomActionBar = ({
           modo. */}
       <div className="fixed right-3 z-30 pointer-events-none" style={{ bottom: overlayBottom(OVERLAY_BOTTOM_PX.cornerControls) }}>
         <div className="flex flex-col gap-2 items-center pointer-events-auto">
+          <SpotifyJamButton />
           {onReportRoadAlert && (
             <RoadAlertButton location={roadAlertLocation ?? null} onReport={onReportRoadAlert} />
           )}
