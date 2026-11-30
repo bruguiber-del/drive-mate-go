@@ -2,9 +2,10 @@ import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   MapPin, Navigation, X, Clock, Loader2, Plane, Car, Footprints, Bike,
-  Fuel, ShoppingCart, Dumbbell, UtensilsCrossed, Coffee, ParkingCircle, Zap,
+  Fuel, ShoppingCart, Dumbbell, UtensilsCrossed, Coffee, ParkingCircle, Zap, Share2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/components/ui/use-toast';
 import { MAPBOX_TOKEN } from '@/lib/mapboxConfig';
 import { findNamedPlace } from '@/lib/namedPlaces';
 import { normalizeSearchQuery, dropTrailingN, mergeDeWithTrailingN, FAR_SUGGESTION_THRESHOLD_M } from '@/lib/searchQueryNormalize';
@@ -168,6 +169,10 @@ const NavigationSearch = ({
   /** Para descartar una respuesta de la Matrix API si mientras tanto se
    *  cambió o cerró la categoría activa. */
   const categoryRequestIdRef = useRef(0);
+  /** id del resultado que se está compartiendo ahora mismo — para mostrar
+   *  su propio spinner sin bloquear el resto de la lista. */
+  const [sharingId, setSharingId] = useState<string | null>(null);
+  const { toast } = useToast();
 
   // Nueva sesión de autocompletado cada vez que se abre el buscador, y
   // refresca la lista de recientes por si se navegó desde otra pantalla.
@@ -326,6 +331,22 @@ const NavigationSearch = ({
     };
   }, [destination, userLocation]);
 
+  /** Resuelve las coordenadas de un resultado de la Search Box API
+   *  (los de categoría/aeropuerto ya las traen en localCoords). */
+  const retrieveCoords = async (mapboxId: string): Promise<{ lng: number; lat: number } | null> => {
+    const params = new URLSearchParams({
+      access_token: MAPBOX_TOKEN,
+      session_token: sessionTokenRef.current,
+      language: 'es',
+    });
+    const response = await fetch(
+      `https://api.mapbox.com/search/searchbox/v1/retrieve/${encodeURIComponent(mapboxId)}?${params.toString()}`
+    );
+    const data = await response.json();
+    const coords = data?.features?.[0]?.geometry?.coordinates;
+    return Array.isArray(coords) ? { lng: coords[0], lat: coords[1] } : null;
+  };
+
   /** Al pulsar un resultado se resuelven sus coordenadas y se navega al instante. */
   const handleSelectResult = async (result: SearchResult) => {
     setDestination(result.place_name);
@@ -348,18 +369,8 @@ const NavigationSearch = ({
 
     setIsSearching(true);
     try {
-      const params = new URLSearchParams({
-        access_token: MAPBOX_TOKEN,
-        session_token: sessionTokenRef.current,
-        language: 'es',
-      });
-      const response = await fetch(
-        `https://api.mapbox.com/search/searchbox/v1/retrieve/${encodeURIComponent(result.mapboxId)}?${params.toString()}`
-      );
-      const data = await response.json();
-      const coords = data?.features?.[0]?.geometry?.coordinates;
-      if (Array.isArray(coords)) {
-        const c = { lng: coords[0], lat: coords[1] };
+      const c = await retrieveCoords(result.mapboxId);
+      if (c) {
         if (isStopMode) {
           onAddStop?.(result.name, c);
         } else {
@@ -375,6 +386,44 @@ const NavigationSearch = ({
       setIsSearching(false);
       // El token de sesión se retira tras el retrieve
       sessionTokenRef.current = newSessionToken();
+    }
+  };
+
+  /** Comparte un sitio de la lista (enlace de Google Maps a sus
+   *  coordenadas) sin tener que navegar hacia él primero — mismo patrón
+   *  de navigator.share con fallback a portapapeles que ya usan los
+   *  enlaces de invitación de viaje. */
+  const handleShareResult = async (e: React.MouseEvent, result: SearchResult) => {
+    e.stopPropagation();
+    if (sharingId) return;
+    setSharingId(result.id);
+    try {
+      const coords = result.localCoords ?? (await retrieveCoords(result.mapboxId));
+      if (!coords) {
+        toast({ title: 'No se pudo compartir este sitio', duration: 2000 });
+        return;
+      }
+      const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lng}`;
+      const shareText = `${result.place_name}\n${mapsUrl}`;
+      try {
+        if (navigator.share) {
+          await navigator.share({ text: shareText });
+          return;
+        }
+      } catch {
+        /* el usuario canceló el share nativo — no es un fallo real */
+      }
+      try {
+        await navigator.clipboard.writeText(shareText);
+        toast({ title: 'Copiado — pégalo donde quieras mandarlo', duration: 2000 });
+      } catch {
+        toast({ title: 'No se pudo copiar', duration: 2000 });
+      }
+    } catch (error) {
+      console.error('Share error:', error);
+      toast({ title: 'No se pudo compartir este sitio', duration: 2000 });
+    } finally {
+      setSharingId(null);
     }
   };
 
@@ -630,20 +679,35 @@ const NavigationSearch = ({
                 ) : (
                   <div className="glass-strong rounded-xl overflow-hidden">
                     {categoryResults.map((result, index) => (
-                      <motion.button
+                      <motion.div
                         key={result.id}
+                        role="button"
+                        tabIndex={0}
                         initial={{ opacity: 0, y: -10 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: index * 0.05 }}
                         onClick={() => handleSelectCategoryResult(result)}
-                        className="w-full flex items-center gap-4 p-4 hover:bg-muted/50 transition-colors border-b border-border/50 last:border-0"
+                        onKeyDown={(e) => e.key === 'Enter' && handleSelectCategoryResult(result)}
+                        className="w-full flex items-center gap-4 p-4 hover:bg-muted/50 transition-colors border-b border-border/50 last:border-0 cursor-pointer"
                       >
                         <MapPin className="w-5 h-5 text-primary shrink-0" />
                         <p className="text-left text-foreground text-sm line-clamp-2 flex-1 min-w-0">{result.place_name}</p>
                         {result.detourMin != null && (
                           <span className="text-xs font-semibold text-primary shrink-0">+{result.detourMin} min</span>
                         )}
-                      </motion.button>
+                        <button
+                          type="button"
+                          onClick={(e) => handleShareResult(e, result)}
+                          aria-label="Compartir este sitio"
+                          className="shrink-0 p-1.5 rounded-full hover:bg-muted transition-colors"
+                        >
+                          {sharingId === result.id ? (
+                            <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
+                          ) : (
+                            <Share2 className="w-4 h-4 text-muted-foreground" />
+                          )}
+                        </button>
+                      </motion.div>
                     ))}
                   </div>
                 )}
@@ -655,21 +719,36 @@ const NavigationSearch = ({
               <div className="px-4 pb-4 overflow-auto">
                 <div className="glass-strong rounded-xl overflow-hidden">
                   {searchResults.map((result, index) => (
-                    <motion.button
+                    <motion.div
                       key={result.id}
+                      role="button"
+                      tabIndex={0}
                       initial={{ opacity: 0, y: -10 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: index * 0.05 }}
                       onClick={() => handleSelectResult(result)}
-                      className="w-full flex items-center gap-4 p-4 hover:bg-muted/50 transition-colors border-b border-border/50 last:border-0"
+                      onKeyDown={(e) => e.key === 'Enter' && handleSelectResult(result)}
+                      className="w-full flex items-center gap-4 p-4 hover:bg-muted/50 transition-colors border-b border-border/50 last:border-0 cursor-pointer"
                     >
                       {result.localCoords ? (
                         <Plane className="w-5 h-5 text-primary shrink-0" />
                       ) : (
                         <MapPin className="w-5 h-5 text-primary shrink-0" />
                       )}
-                      <p className="text-left text-foreground text-sm line-clamp-2">{result.place_name}</p>
-                    </motion.button>
+                      <p className="text-left text-foreground text-sm line-clamp-2 flex-1 min-w-0">{result.place_name}</p>
+                      <button
+                        type="button"
+                        onClick={(e) => handleShareResult(e, result)}
+                        aria-label="Compartir este sitio"
+                        className="shrink-0 p-1.5 rounded-full hover:bg-muted transition-colors"
+                      >
+                        {sharingId === result.id ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
+                        ) : (
+                          <Share2 className="w-4 h-4 text-muted-foreground" />
+                        )}
+                      </button>
+                    </motion.div>
                   ))}
                 </div>
               </div>
