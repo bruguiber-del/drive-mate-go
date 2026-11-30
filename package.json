@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "@capacitor-community/keep-awake": "^8.0.1",
-    "@capacitor-community/speech-recognition": "^7.0.1",
     "@capacitor/app": "^8.1.2",
     "@capacitor/browser": "^8.0.5",
     "@capacitor/cli": "^8.6.2",
@@ -22,6 +21,7 @@
     "@capacitor/ios": "^8.6.2",
     "@capacitor/motion": "^8.0.1",
     "@capgo/capacitor-compass": "^8.1.26",
+    "@capgo/capacitor-speech-recognition": "^8.6.0",
     "@fontsource/outfit": "^5.2.8",
     "@hookform/resolvers": "^3.10.0",
     "@lovable.dev/cloud-auth-js": "^1.1.2",

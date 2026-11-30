@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { SpeechRecognition } from '@capacitor-community/speech-recognition';
+import { SpeechRecognition } from '@capgo/capacitor-speech-recognition';
 
 /**
  * Búsqueda de destino por voz — plugin nativo (no la Web Speech API del
