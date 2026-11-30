@@ -17,8 +17,16 @@ const ERROR_MESSAGES: Partial<Record<SpotifyErrorCode, string>> = {
 
 function friendlyError(err: unknown): string {
   const code = (err as { code?: SpotifyErrorCode })?.code;
-  if (code && code in ERROR_MESSAGES) return ERROR_MESSAGES[code] || '';
-  return 'No se pudo hablar con Spotify — inténtalo de nuevo.';
+  if (code && code in ERROR_MESSAGES) {
+    const message = ERROR_MESSAGES[code];
+    if (message) return message;
+  }
+  // Código sin mensaje propio (o ninguno) — se enseña el detalle real en
+  // vez de un genérico sin pistas, para poder saber qué está pasando de
+  // verdad mientras se prueba esto por primera vez.
+  const rawMessage = (err as { message?: string })?.message;
+  const detail = [code, rawMessage].filter(Boolean).join(': ');
+  return detail ? `No se pudo hablar con Spotify (${detail})` : 'No se pudo hablar con Spotify — inténtalo de nuevo.';
 }
 
 /** Control de reproducción real de Spotify (play/pausa/siguiente/atrás)
