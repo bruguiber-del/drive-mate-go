@@ -595,6 +595,7 @@ export type Database = {
           rating: number | null
           reminder_sent_at: string | null
           scheduled_at: string | null
+          spotify_jam_link: string | null
           status: string
         }
         Insert: {
@@ -621,6 +622,7 @@ export type Database = {
           rating?: number | null
           reminder_sent_at?: string | null
           scheduled_at?: string | null
+          spotify_jam_link?: string | null
           status?: string
         }
         Update: {
@@ -647,6 +649,7 @@ export type Database = {
           rating?: number | null
           reminder_sent_at?: string | null
           scheduled_at?: string | null
+          spotify_jam_link?: string | null
           status?: string
         }
         Relationships: []

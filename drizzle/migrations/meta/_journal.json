@@ -211,6 +211,13 @@
       "when": 1796061138738,
       "tag": "0029_spotify_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796062478845,
+      "tag": "0030_trip_spotify_jam_link",
+      "breakpoints": true
     }
   ]
 }
