@@ -2,6 +2,7 @@ import { haversineMeters } from "@/lib/geo";
 import { computeBearing, approxMetersBetween, distanceAlongRoute } from "@/lib/mapGeo";
 import { useErrandStops } from "@/hooks/useErrandStops";
 import { useDriverSettings } from "@/hooks/useDriverSettings";
+import { useVoiceSettings } from "@/hooks/useVoiceSettings";
 import { useRecurringTripReminder, hasTripStarted } from "@/hooks/useRecurringTripReminder";
 import { useScheduledTripReminder, hasScheduledTripStarted } from "@/hooks/useScheduledTripReminder";
 import { useRecurringTrips } from "@/hooks/useRecurringTrips";
@@ -101,6 +102,7 @@ const Index = () => {
   // ── Driver mode & settings ──────────────────────────────────────────────────
   const [isDriverMode, setIsDriverMode] = useState(false);
   const [driverSettings, setDriverSettings] = useDriverSettings();
+  const [voiceSettings, setVoiceSettings] = useVoiceSettings();
   // id de la fila `trips` de esta sesión de conducción, creada en cuanto te
   // pones online (no al aceptar al primer pasajero) — para que un pasajero
   // real pueda descubrirte desde el minuto uno.
@@ -1911,6 +1913,8 @@ const Index = () => {
     steps: nav.currentRoute?.steps,
     userLocation: realUserLocation,
     enabled: nav.isNavigating && nav.hasStartedDriving,
+    settings: voiceSettings,
+    setSettings: setVoiceSettings,
   });
 
   // La voz empieza silenciada por defecto (los navegadores bloquean el
@@ -1975,13 +1979,9 @@ const Index = () => {
       warnedAlertIdsRef.current.add(alert.id);
       const label = ROAD_ALERT_LABEL[alert.kind];
       toast({ title: `${label} a ${Math.round(dist)}m`, duration: 4000 });
-      if (!voice.isMuted) {
-        const utter = new SpeechSynthesisUtterance(`${label} cerca`);
-        utter.lang = 'es-ES';
-        try { window.speechSynthesis?.speak(utter); } catch { /* noop */ }
-      }
+      voice.speak(`${label} cerca`, { isAlert: true });
     }
-  }, [nav.isNavigating, realUserLocation, visibleRoadAlerts, toast, voice.isMuted]);
+  }, [nav.isNavigating, realUserLocation, visibleRoadAlerts, toast, voice]);
 
   // Parar desde el botón rojo cierra el viaje igual que el fin normal (con
   // valoración de los pasajeros) si lo había; luego corta la navegación.
@@ -2441,7 +2441,12 @@ const Index = () => {
         onLogout={handleLogout}
       />
 
-      <ProfileSection isOpen={modals.showProfile} onClose={modals.closeProfile} />
+      <ProfileSection
+        isOpen={modals.showProfile}
+        onClose={modals.closeProfile}
+        voiceSettings={voiceSettings}
+        onVoiceSettingsChange={setVoiceSettings}
+      />
       <TripHistory isOpen={modals.showHistory} onClose={modals.closeHistory} />
       <WalletSection isOpen={modals.showWallet} onClose={modals.closeWallet} />
       <HelpSection isOpen={modals.showHelp} onClose={modals.closeHelp} />

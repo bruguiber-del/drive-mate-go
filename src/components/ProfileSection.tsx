@@ -24,6 +24,8 @@ import { PhoneNumberInput } from '@/components/PhoneNumberInput';
 import AdminVerificationReview from '@/components/AdminVerificationReview';
 import AdminReportsReview from '@/components/AdminReportsReview';
 import PushNotificationCard from '@/components/PushNotificationCard';
+import VoiceGuidanceCard from '@/components/VoiceGuidanceCard';
+import type { VoiceSettings } from '@/hooks/useVoiceSettings';
 import { Combobox } from '@/components/ui/combobox';
 import { COUNTRY_CALLING_CODES } from '@/lib/countryCallingCodes';
 import { SPANISH_CITIES } from '@/lib/spanishCities';
@@ -51,6 +53,8 @@ function splitCityForCountry(country: string, city: string | null): { city: stri
 interface ProfileSectionProps {
   isOpen: boolean;
   onClose: () => void;
+  voiceSettings: VoiceSettings;
+  onVoiceSettingsChange: (update: VoiceSettings | ((prev: VoiceSettings) => VoiceSettings)) => void;
 }
 
 // Único dueño de la app por ahora — sin backend de roles todavía, así que
@@ -59,7 +63,7 @@ interface ProfileSectionProps {
 // functions de revisión.
 const ADMIN_EMAIL = 'bruguiber@gmail.com';
 
-const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
+const ProfileSection = ({ isOpen, onClose, voiceSettings, onVoiceSettingsChange }: ProfileSectionProps) => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const {
@@ -297,6 +301,7 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
             </div>
 
             <PushNotificationCard />
+            <VoiceGuidanceCard settings={voiceSettings} onChange={onVoiceSettingsChange} />
 
             {/* Verification Status — señales reales, no fechas inventadas */}
             <div className="space-y-3">

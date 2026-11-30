@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { RouteStep } from '@/hooks/useRouting';
-
-const STORAGE_KEY = 'vimatch_voice_muted';
+import type { VoiceGuidanceLevel, VoiceSettings } from '@/hooks/useVoiceSettings';
 
 const EARTH_R = 6371000;
 const toRad = (d: number) => (d * Math.PI) / 180;
@@ -20,21 +19,26 @@ interface Options {
   userLocation: [number, number] | null;
   /** Only speak while actually navigating */
   enabled: boolean;
+  settings: VoiceSettings;
+  setSettings: (update: VoiceSettings | ((prev: VoiceSettings) => VoiceSettings)) => void;
 }
 
 /**
  * Turn-by-turn voice guidance using the browser Web Speech API (es-ES).
- * Muted by default the first time (mobile browsers block autoplay audio).
+ * El nivel (normal/poco hablador/solo alertas/sin voz) y la voz elegida
+ * viven en useVoiceSettings, pasados aquí ya levantados a Index.tsx para
+ * que el mismo ajuste se vea también desde Mi Perfil.
  */
-export function useVoiceGuidance({ steps, userLocation, enabled }: Options) {
-  const [isMuted, setIsMuted] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved === null ? true : saved === '1';
-    } catch {
-      return true;
-    }
-  });
+export function useVoiceGuidance({ steps, userLocation, enabled, settings, setSettings }: Options) {
+  const isMuted = settings.level === 'off';
+
+  /** Último nivel activo (no "off"), para que silenciar/activar desde el
+   *  botón rápido de la barra de navegación recuerde el nivel elegido en
+   *  Ajustes en vez de volver siempre a "normal". */
+  const lastActiveLevelRef = useRef<VoiceGuidanceLevel>(settings.level === 'off' ? 'normal' : settings.level);
+  useEffect(() => {
+    if (settings.level !== 'off') lastActiveLevelRef.current = settings.level;
+  }, [settings.level]);
 
   /** Announcements already spoken, keyed by maneuver location + text */
   const spokenRef = useRef<Set<string>>(new Set());
@@ -45,19 +49,28 @@ export function useVoiceGuidance({ steps, userLocation, enabled }: Options) {
     } catch { /* noop */ }
   }, []);
 
-  const speak = useCallback((text: string) => {
+  /** Única puerta de salida hacia el altavoz: respeta el nivel elegido
+   *  (nada si "sin voz"; solo lo marcado isAlert si "solo alertas") y la
+   *  voz elegida en Ajustes, si hay una y sigue existiendo en este
+   *  dispositivo. */
+  const speak = useCallback((text: string, opts?: { isAlert?: boolean }) => {
     if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (settings.level === 'off') return;
+    if (settings.level === 'alerts_only' && !opts?.isAlert) return;
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = 'es-ES';
     utter.rate = 1;
+    if (settings.voiceName) {
+      const voice = window.speechSynthesis.getVoices().find(v => v.name === settings.voiceName);
+      if (voice) utter.voice = voice;
+    }
     window.speechSynthesis.speak(utter);
-  }, []);
+  }, [settings.level, settings.voiceName]);
 
   const toggleMuted = useCallback(() => {
-    setIsMuted(prev => {
-      const next = !prev;
-      try { localStorage.setItem(STORAGE_KEY, next ? '1' : '0'); } catch { /* noop */ }
-      if (next) {
+    setSettings(prev => {
+      const nextLevel: VoiceGuidanceLevel = prev.level === 'off' ? lastActiveLevelRef.current : 'off';
+      if (nextLevel === 'off') {
         try { window.speechSynthesis?.cancel(); } catch { /* noop */ }
       } else {
         // First unmute doubles as the user gesture that unlocks audio.
@@ -65,9 +78,9 @@ export function useVoiceGuidance({ steps, userLocation, enabled }: Options) {
         u.lang = 'es-ES';
         try { window.speechSynthesis?.speak(u); } catch { /* noop */ }
       }
-      return next;
+      return { ...prev, level: nextLevel };
     });
-  }, []);
+  }, [setSettings]);
 
   // Reset spoken announcements whenever the route changes or nav stops.
   useEffect(() => {
@@ -99,7 +112,7 @@ export function useVoiceGuidance({ steps, userLocation, enabled }: Options) {
   // Compare distance to the upcoming maneuver against Mapbox's
   // distanceAlongGeometry thresholds and announce each one exactly once.
   useEffect(() => {
-    if (!enabled || isMuted || !userLocation || !steps?.length) return;
+    if (!enabled || settings.level === 'off' || settings.level === 'alerts_only' || !userLocation || !steps?.length) return;
 
     // Nearest maneuver ahead: pick the closest step with voice instructions.
     let best: { step: RouteStep; dist: number } | null = null;
@@ -119,13 +132,19 @@ export function useVoiceGuidance({ steps, userLocation, enabled }: Options) {
       .filter(v => best!.dist <= v.distanceAlongGeometry)
       .sort((a, b) => b.distanceAlongGeometry - a.distanceAlongGeometry);
 
-    for (const v of pending) {
+    // "Poco hablador": salta los avisos previos (p. ej. "gira a 500m") y
+    // solo dice el último, el que de verdad hace falta justo antes de
+    // girar — los de más lejos se quedan sin marcar como hablados, así
+    // que si se pasa a "normal" a mitad de maniobra sí que se anuncian.
+    const toSpeak = settings.level === 'quiet' ? pending.slice(-1) : pending;
+
+    for (const v of toSpeak) {
       const id = `${key}|${v.distanceAlongGeometry}|${v.announcement}`;
       if (spokenRef.current.has(id)) continue;
       spokenRef.current.add(id);
       speak(v.announcement);
     }
-  }, [userLocation, steps, enabled, isMuted, speak]);
+  }, [userLocation, steps, enabled, settings.level, speak]);
 
-  return { isMuted, toggleMuted, cancelSpeech };
+  return { isMuted, toggleMuted, cancelSpeech, speak };
 }
