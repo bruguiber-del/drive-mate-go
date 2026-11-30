@@ -195,17 +195,31 @@ export function useTripLifecycle({
             if (!error) {
               tripPassengerId = simulatedPassenger.realRequestId;
               if (simulatedPassenger.realPassengerId) {
-                supabase.functions
-                  .invoke('send-push-notification', {
-                    body: {
-                      tripId: newTripId,
-                      targetUserId: simulatedPassenger.realPassengerId,
-                      title: '¡Viaje aceptado!',
-                      body: 'Tu conductor viene a recogerte',
-                      tag: 'request-accepted',
-                    },
-                  })
-                  .then(() => {}, () => {});
+                // Si el conductor ya había pegado un Jam de Spotify para
+                // este viaje (SpotifyJamButton), se lo manda a este
+                // pasajero en el mismo aviso — sin esperar a que lo
+                // comparta otra vez a mano.
+                supabase
+                  .from('trips')
+                  .select('spotify_jam_link')
+                  .eq('id', newTripId)
+                  .maybeSingle()
+                  .then(({ data: tripRow }) => {
+                    const jamLink = tripRow?.spotify_jam_link;
+                    supabase.functions
+                      .invoke('send-push-notification', {
+                        body: {
+                          tripId: newTripId,
+                          targetUserId: simulatedPassenger.realPassengerId,
+                          title: '¡Viaje aceptado!',
+                          body: jamLink
+                            ? `Tu conductor viene a recogerte. Música del viaje: ${jamLink}`
+                            : 'Tu conductor viene a recogerte',
+                          tag: 'request-accepted',
+                        },
+                      })
+                      .then(() => {}, () => {});
+                  }, () => {});
               }
             }
           } else {

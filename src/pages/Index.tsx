@@ -2224,6 +2224,7 @@ const Index = () => {
           compassPermissionGranted={compassPermissionState === 'granted'}
           onRequestCompassPermission={handleRequestCompassPermission}
           onCycleMapStyle={handleCycleMapStyle}
+          tripId={trip.activeTripId}
         />
       </MapView>
       </Suspense>

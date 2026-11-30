@@ -1,43 +1,92 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Music, X, Share2 } from 'lucide-react';
+import { Music, X, Send, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
 import { useSpotifyConnection } from '@/hooks/useSpotifyConnection';
+import { supabase } from '@/integrations/supabase/client';
 
-/** Botón redondo (mismo lenguaje visual que RoadAlertButton) para compartir
- *  la música del viaje — solo aparece con Spotify ya conectado (Mi Perfil).
+interface SpotifyJamButtonProps {
+  /** Viaje activo — hace falta para guardar el enlace y avisar a los
+   *  pasajeros que ya van contigo. Null si todavía no hay (modo
+   *  conductor apagado). */
+  tripId?: string | null;
+}
+
+/** Botón redondo (mismo lenguaje visual que RoadAlertButton) para la
+ *  música del viaje — solo aparece con Spotify ya conectado (Mi Perfil).
  *  Spotify no tiene ninguna forma pública de crear ni leer un Jam: esto no
- *  "crea" nada, solo reenvía con un toque el enlace que el propio Spotify
- *  ya generó (su botón de compartir, dentro del Jam) a quien vaya en el
- *  coche. */
-const SpotifyJamButton = () => {
+ *  "crea" nada, solo guarda el enlace que el propio Spotify ya generó (su
+ *  botón de compartir, dentro del Jam) y avisa por push — a quien ya va
+ *  contigo ahora mismo, y a quien se suba después (ver useTripLifecycle,
+ *  que añade este mismo enlace al aviso de "viaje aceptado"). */
+const SpotifyJamButton = ({ tripId }: SpotifyJamButtonProps) => {
   const { toast } = useToast();
   const { profile, loading } = useSpotifyConnection();
   const [open, setOpen] = useState(false);
   const [jamLink, setJamLink] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Si el conductor ya había guardado un enlace para este viaje (p. ej.
+  // cerró y volvió a abrir esta hoja), que no se le borre de la vista.
+  useEffect(() => {
+    if (!open || !tripId) return;
+    supabase
+      .from('trips')
+      .select('spotify_jam_link')
+      .eq('id', tripId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data?.spotify_jam_link) setJamLink(data.spotify_jam_link);
+      });
+  }, [open, tripId]);
 
   if (loading || !profile) return null;
 
-  const handleShare = async () => {
+  const handleSave = async () => {
     const link = jamLink.trim();
-    if (!link) return;
-    const shareText = `Únete a la música del viaje en Spotify: ${link}`;
+    if (!link || !tripId) return;
+    setSaving(true);
     try {
-      if (navigator.share) {
-        await navigator.share({ text: shareText });
-        setOpen(false);
+      const { error } = await supabase.from('trips').update({ spotify_jam_link: link }).eq('id', tripId);
+      if (error) {
+        toast({ title: 'No se pudo guardar el enlace', description: error.message, duration: 3000 });
         return;
       }
-    } catch {
-      /* el usuario canceló el share nativo — no es un fallo real */
-    }
-    try {
-      await navigator.clipboard.writeText(shareText);
-      toast({ title: 'Copiado — pégalo donde quieras mandarlo', duration: 2000 });
-    } catch {
-      toast({ title: 'No se pudo copiar', duration: 2000 });
+
+      // A quien YA va contigo ahora mismo — a quien se suba después se le
+      // manda solo, en cuanto el conductor le acepta (useTripLifecycle).
+      const { data: passengers } = await supabase
+        .from('trip_passengers')
+        .select('passenger_id')
+        .eq('trip_id', tripId)
+        .in('status', ['waiting_pickup', 'picked_up']);
+      const passengerIds = [...new Set((passengers ?? []).map((p) => p.passenger_id).filter(Boolean))];
+      await Promise.allSettled(
+        passengerIds.map((targetUserId) =>
+          supabase.functions.invoke('send-push-notification', {
+            body: {
+              tripId,
+              targetUserId,
+              title: 'Música para el viaje',
+              body: `Tu conductor ha compartido un Jam de Spotify: ${link}`,
+              tag: 'spotify-jam',
+            },
+          }),
+        ),
+      );
+
+      toast({
+        title: 'Enlace guardado',
+        description: passengerIds.length > 0
+          ? 'Avisado a quien ya va contigo — a quien se suba después se le manda solo.'
+          : 'A quien se suba a partir de ahora se le manda solo.',
+        duration: 3000,
+      });
+      setOpen(false);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -46,7 +95,7 @@ const SpotifyJamButton = () => {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="Compartir música del viaje (Spotify Jam)"
+        aria-label="Música del viaje (Spotify Jam)"
         className="relative w-16 h-16 rounded-full flex flex-col items-center justify-center shrink-0 border-4 border-success bg-card shadow-lg pointer-events-auto transition-colors"
       >
         <Music className="w-6 h-6 text-success" />
@@ -77,7 +126,8 @@ const SpotifyJamButton = () => {
               </div>
               <p className="text-sm text-muted-foreground mb-3">
                 Crea un Jam en Spotify, copia su enlace de invitación (el botón de
-                compartir de Spotify) y pégalo aquí para mandárselo a quien vaya contigo.
+                compartir de Spotify) y pégalo aquí — se manda solo a quien va
+                contigo ahora y a quien se suba después.
               </p>
               <div className="flex items-center gap-2">
                 <Input
@@ -86,10 +136,20 @@ const SpotifyJamButton = () => {
                   placeholder="Pega aquí el enlace del Jam"
                   className="flex-1"
                 />
-                <Button type="button" variant="outline" size="icon" disabled={!jamLink.trim()} onClick={handleShare} aria-label="Compartir enlace del Jam">
-                  <Share2 className="w-4 h-4" />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  disabled={!jamLink.trim() || !tripId || saving}
+                  onClick={handleSave}
+                  aria-label="Guardar y avisar a los pasajeros"
+                >
+                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 </Button>
               </div>
+              {!tripId && (
+                <p className="text-xs text-warning mt-2">Activa el modo conductor primero.</p>
+              )}
             </motion.div>
           </motion.div>
         )}

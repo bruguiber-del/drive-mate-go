@@ -34,6 +34,9 @@ interface BottomActionBarProps {
   onRequestCompassPermission?: () => void;
   /** Estándar/satélite/relieve — un toque cicla al siguiente. */
   onCycleMapStyle?: () => void;
+  /** Viaje activo — para guardar el enlace del Jam de Spotify en el viaje
+   *  correcto y avisar a sus pasajeros. */
+  tripId?: string | null;
 }
 
 /** Bottom overlay: the "start driving" CTA; the driver/passenger mode
@@ -58,6 +61,7 @@ const BottomActionBar = ({
   compassPermissionGranted,
   onRequestCompassPermission,
   onCycleMapStyle,
+  tripId,
 }: BottomActionBarProps) => {
   return (
     <>
@@ -124,7 +128,7 @@ const BottomActionBar = ({
       <div className="fixed right-3 z-30 pointer-events-none" style={{ bottom: overlayBottom(OVERLAY_BOTTOM_PX.cornerControls) }}>
         <div className="flex flex-col gap-2 items-center pointer-events-auto">
           <SpotifyPlaybackButton />
-          <SpotifyJamButton />
+          <SpotifyJamButton tripId={tripId} />
           {onReportRoadAlert && (
             <RoadAlertButton location={roadAlertLocation ?? null} onReport={onReportRoadAlert} />
           )}
