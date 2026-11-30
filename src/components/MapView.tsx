@@ -6,7 +6,7 @@ import type { RoadAlert } from '@/hooks/useRoadAlerts';
 import { ROAD_ALERT_LABEL, RADAR_FORCE_FIELD_RADIUS_M, RADAR_TRUST_CONFIRMATIONS } from '@/lib/roadAlerts';
 import { useDeviceHeading } from '@/hooks/useDeviceHeading';
 import { useOfficialRadars } from '@/hooks/useOfficialRadars';
-import { MAPBOX_TOKEN, MAPBOX_STYLE, MAPBOX_STYLE_URLS, type MapStyleId } from '@/lib/mapboxConfig';
+import { MAPBOX_TOKEN, MAPBOX_STYLE_URLS, type MapStyleId } from '@/lib/mapboxConfig';
 import {
   MIN_MOVE_METERS,
   approxMetersBetween,
@@ -514,7 +514,10 @@ const MapView = ({
 
     map.current = new mapboxgl.Map({
       container: mapContainer.current,
-      style: MAPBOX_STYLE,
+      // Nace ya con el tipo guardado, no siempre con el de siempre: si no,
+      // el efecto de abajo se salta el primer render (correcto, el mapa ya
+      // lleva ese estilo) y la preferencia guardada no se aplicaría jamás.
+      style: MAPBOX_STYLE_URLS[mapStyleId],
       center: initialCenter,
       zoom: 13,
       pitch: 0,
