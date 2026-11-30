@@ -449,6 +449,27 @@ export type Database = {
         }
         Relationships: []
       }
+      spotify_connections: {
+        Row: {
+          avatar_url: string | null
+          connected_at: string
+          display_name: string | null
+          user_id: string
+        }
+        Insert: {
+          avatar_url?: string | null
+          connected_at?: string
+          display_name?: string | null
+          user_id: string
+        }
+        Update: {
+          avatar_url?: string | null
+          connected_at?: string
+          display_name?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       support_messages: {
         Row: {
           context: string | null

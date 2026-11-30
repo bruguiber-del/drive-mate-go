@@ -25,6 +25,7 @@ import AdminVerificationReview from '@/components/AdminVerificationReview';
 import AdminReportsReview from '@/components/AdminReportsReview';
 import PushNotificationCard from '@/components/PushNotificationCard';
 import VoiceGuidanceCard from '@/components/VoiceGuidanceCard';
+import SpotifyConnectCard from '@/components/SpotifyConnectCard';
 import type { VoiceSettings } from '@/hooks/useVoiceSettings';
 import { Combobox } from '@/components/ui/combobox';
 import { COUNTRY_CALLING_CODES } from '@/lib/countryCallingCodes';
@@ -302,6 +303,7 @@ const ProfileSection = ({ isOpen, onClose, voiceSettings, onVoiceSettingsChange 
 
             <PushNotificationCard />
             <VoiceGuidanceCard settings={voiceSettings} onChange={onVoiceSettingsChange} />
+            <SpotifyConnectCard />
 
             {/* Verification Status — señales reales, no fechas inventadas */}
             <div className="space-y-3">

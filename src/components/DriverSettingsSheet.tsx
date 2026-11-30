@@ -1,11 +1,13 @@
 import { useState, useCallback, useMemo } from 'react';
-import { Users, Timer, PawPrint, Baby, MapPin, User, Euro, Save, Info, CalendarClock, ChevronRight, Heart, Share2, Copy, Loader2 } from 'lucide-react';
+import { Users, Timer, PawPrint, Baby, MapPin, User, Euro, Save, Info, CalendarClock, ChevronRight, Heart, Share2, Copy, Loader2, Music } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { calculatePrice, PET_SURCHARGE, CHILD_SEAT_SURCHARGE } from '@/lib/priceCalculator';
 import StripeConnectCard from '@/components/StripeConnectCard';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/components/ui/use-toast';
+import { useSpotifyConnection } from '@/hooks/useSpotifyConnection';
 import {
   Drawer,
   DrawerContent,
@@ -127,6 +129,63 @@ const InviteFriendCard = ({ tripId }: { tripId?: string | null }) => {
   );
 };
 
+/** Spotify no tiene ninguna forma pública de crear ni leer un Jam — esto
+ *  no "crea" nada, solo reenvía con un toque el enlace que el propio
+ *  Spotify ya generó (su botón de compartir, dentro del Jam) a quien
+ *  vaya en el coche. Solo aparece si ya hay cuenta de Spotify conectada
+ *  (Mi Perfil). */
+const SpotifyJamCard = () => {
+  const { toast } = useToast();
+  const { profile, loading } = useSpotifyConnection();
+  const [jamLink, setJamLink] = useState('');
+
+  if (loading || !profile) return null;
+
+  const handleShare = async () => {
+    const link = jamLink.trim();
+    if (!link) return;
+    const shareText = `Únete a la música del viaje en Spotify: ${link}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ text: shareText });
+        return;
+      }
+    } catch {
+      /* el usuario canceló el share nativo — no es un fallo real */
+    }
+    try {
+      await navigator.clipboard.writeText(shareText);
+      toast({ title: 'Copiado — pégalo donde quieras mandarlo', duration: 2000 });
+    } catch {
+      toast({ title: 'No se pudo copiar', duration: 2000 });
+    }
+  };
+
+  return (
+    <div className="glass rounded-xl p-3 mb-4">
+      <div className="flex items-center gap-2 mb-1.5">
+        <Music className="w-4 h-4 text-primary" />
+        <p className="text-sm font-semibold text-foreground">Música del viaje (Spotify Jam)</p>
+      </div>
+      <p className="text-[11px] text-muted-foreground mb-2">
+        Crea un Jam en Spotify, copia su enlace de invitación (el botón de
+        compartir de Spotify) y pégalo aquí para mandárselo a tus pasajeros.
+      </p>
+      <div className="flex items-center gap-2">
+        <Input
+          value={jamLink}
+          onChange={(e) => setJamLink(e.target.value)}
+          placeholder="Pega aquí el enlace del Jam"
+          className="flex-1"
+        />
+        <Button type="button" variant="outline" size="icon" disabled={!jamLink.trim()} onClick={handleShare} aria-label="Compartir enlace del Jam">
+          <Share2 className="w-4 h-4" />
+        </Button>
+      </div>
+    </div>
+  );
+};
+
 const DriverSettingsSheet = ({ isOpen, onClose, onSave, initialSettings, costPerKm, fuelPriceInfo, onOpenRecurringTrips, tripId }: DriverSettingsSheetProps) => {
   const [seats, setSeats] = useState(initialSettings?.seats ?? 3);
   const [maxDetour, setMaxDetour] = useState(initialSettings?.maxDetour ?? 5);
@@ -185,6 +244,8 @@ const DriverSettingsSheet = ({ isOpen, onClose, onSave, initialSettings, costPer
           <StripeConnectCard />
 
           <InviteFriendCard tripId={tripId} />
+
+          <SpotifyJamCard />
 
           {/* Section 1: Compensation - TOP PRIORITY */}
           <div className="bg-gradient-to-r from-success/20 to-primary/20 rounded-xl p-3 mb-4">
