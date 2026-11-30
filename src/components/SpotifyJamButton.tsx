@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Music, X, Send, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
 import { useSpotifyConnection } from '@/hooks/useSpotifyConnection';
+import { useSpotifyJamLink } from '@/hooks/useSpotifyJamLink';
 import { supabase } from '@/integrations/supabase/client';
 
 interface SpotifyJamButtonProps {
-  /** Viaje activo — hace falta para guardar el enlace y avisar a los
-   *  pasajeros que ya van contigo. Null si todavía no hay (modo
-   *  conductor apagado). */
+  /** Viaje activo — si lo hay, guardar también avisa ya mismo a quien va
+   *  contigo. Sin viaje activo el enlace se guarda igual en este
+   *  dispositivo (useSpotifyJamLink) y se aplica solo al primer viaje
+   *  que actives después (ver useTripLifecycle.ensureActiveTrip). */
   tripId?: string | null;
 }
 
@@ -25,30 +27,29 @@ const SpotifyJamButton = ({ tripId }: SpotifyJamButtonProps) => {
   const { toast } = useToast();
   const { profile, loading } = useSpotifyConnection();
   const [open, setOpen] = useState(false);
-  const [jamLink, setJamLink] = useState('');
+  const [jamLink, setJamLink] = useSpotifyJamLink();
   const [saving, setSaving] = useState(false);
-
-  // Si el conductor ya había guardado un enlace para este viaje (p. ej.
-  // cerró y volvió a abrir esta hoja), que no se le borre de la vista.
-  useEffect(() => {
-    if (!open || !tripId) return;
-    supabase
-      .from('trips')
-      .select('spotify_jam_link')
-      .eq('id', tripId)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (data?.spotify_jam_link) setJamLink(data.spotify_jam_link);
-      });
-  }, [open, tripId]);
 
   if (loading || !profile) return null;
 
   const handleSave = async () => {
     const link = jamLink.trim();
-    if (!link || !tripId) return;
+    if (!link) return;
     setSaving(true);
     try {
+      if (!tripId) {
+        // Sin viaje activo todavía — ya se ha guardado en este
+        // dispositivo (useSpotifyJamLink); se aplicará solo en cuanto
+        // actives el modo conductor.
+        toast({
+          title: 'Enlace guardado',
+          description: 'Se aplicará solo en cuanto actives el modo conductor.',
+          duration: 3000,
+        });
+        setOpen(false);
+        return;
+      }
+
       const { error } = await supabase.from('trips').update({ spotify_jam_link: link }).eq('id', tripId);
       if (error) {
         toast({ title: 'No se pudo guardar el enlace', description: error.message, duration: 3000 });
@@ -126,8 +127,9 @@ const SpotifyJamButton = ({ tripId }: SpotifyJamButtonProps) => {
               </div>
               <p className="text-sm text-muted-foreground mb-3">
                 Crea un Jam en Spotify, copia su enlace de invitación (el botón de
-                compartir de Spotify) y pégalo aquí — se manda solo a quien va
-                contigo ahora y a quien se suba después.
+                compartir de Spotify) y pégalo aquí — puedes hacerlo en cualquier
+                momento, no hace falta tener el modo conductor activo todavía.
+                Se manda solo a quien va contigo ahora y a quien se suba después.
               </p>
               <div className="flex items-center gap-2">
                 <Input
@@ -140,16 +142,13 @@ const SpotifyJamButton = ({ tripId }: SpotifyJamButtonProps) => {
                   type="button"
                   variant="outline"
                   size="icon"
-                  disabled={!jamLink.trim() || !tripId || saving}
+                  disabled={!jamLink.trim() || saving}
                   onClick={handleSave}
                   aria-label="Guardar y avisar a los pasajeros"
                 >
                   {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 </Button>
               </div>
-              {!tripId && (
-                <p className="text-xs text-warning mt-2">Activa el modo conductor primero.</p>
-              )}
             </motion.div>
           </motion.div>
         )}

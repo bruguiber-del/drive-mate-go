@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/components/ui/use-toast';
 import { useWaypoints } from '@/hooks/useWaypoints';
 import type { SimulatedPassenger } from '@/hooks/usePassengerSimulation';
+import { SPOTIFY_JAM_LINK_STORAGE_KEY } from '@/hooks/useSpotifyJamLink';
 
 // €/km usado SOLO para calcular cuánto retener al aceptar a un pasajero —
 // deliberadamente más alto que el coste/km real (~0,226€, ver
@@ -120,9 +121,19 @@ export function useTripLifecycle({
     const { data: userData } = await supabase.auth.getUser();
     const driverId = userData?.user?.id;
     if (!driverId) return null;
+    // El Jam de Spotify se puede pegar sin tener el modo conductor
+    // activo (SpotifyJamButton lo guarda en este dispositivo) — en
+    // cuanto se crea el viaje de verdad, se copia solo, sin que el
+    // conductor tenga que volver a pegarlo.
+    let savedJamLink: string | null = null;
+    try {
+      savedJamLink = localStorage.getItem(SPOTIFY_JAM_LINK_STORAGE_KEY);
+    } catch {
+      /* almacenamiento no disponible — simplemente no hay enlace que copiar */
+    }
     const { data, error } = await supabase
       .from('trips')
-      .insert({ driver_id: driverId, status: 'active' })
+      .insert({ driver_id: driverId, status: 'active', spotify_jam_link: savedJamLink || null })
       .select('id')
       .single();
     if (error || !data?.id) return null;
