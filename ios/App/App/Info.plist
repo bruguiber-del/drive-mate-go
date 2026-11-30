@@ -34,6 +34,10 @@
 	<string>VIMATCH necesita el micrófono para la búsqueda por voz de destinos.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>VIMATCH usa el reconocimiento de voz para convertir lo que dices en una búsqueda de destino.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>spotify</string>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
