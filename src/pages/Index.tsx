@@ -71,6 +71,7 @@ import { useTripLifecycle } from "@/hooks/useTripLifecycle";
 import { useMultiPassengerTrip } from "@/hooks/useMultiPassengerTrip";
 import { useNavigationState } from "@/hooks/useNavigationState";
 import type { TravelMode } from "@/hooks/useRouting";
+import { type MapStyleId, MAP_STYLE_LABELS } from "@/lib/mapboxConfig";
 import { useUIModals } from "@/hooks/useUIModals";
 import { useVehicles } from "@/hooks/useVehicles";
 import { useDriverSimulation, type SimulatedDriver } from "@/hooks/useDriverSimulation";
@@ -121,6 +122,20 @@ const Index = () => {
   const [isDoorToDoor, setIsDoorToDoor] = useState(true);
   const [isPassengerMode, setIsPassengerMode] = useState(false);
   const [isGroupMode, setIsGroupMode] = useState(false);
+  // Se recuerda entre aperturas de la app, como cualquier otra preferencia
+  // — no tiene sentido que vuelva a "Estándar" cada vez que se abre.
+  const [mapStyleId, setMapStyleId] = useState<MapStyleId>(
+    () => (localStorage.getItem('vimatch_map_style') as MapStyleId | null) ?? 'standard',
+  );
+  const handleCycleMapStyle = useCallback(() => {
+    const order: MapStyleId[] = ['standard', 'satellite', 'terrain'];
+    setMapStyleId((prev) => {
+      const next = order[(order.indexOf(prev) + 1) % order.length];
+      localStorage.setItem('vimatch_map_style', next);
+      toast({ title: `Mapa: ${MAP_STYLE_LABELS[next]}`, duration: 1500 });
+      return next;
+    });
+  }, [toast]);
   const [showGroupSheet, setShowGroupSheet] = useState(false);
   const [groupId, setGroupId] = useState<string | null>(null);
   const [groupCode, setGroupCode] = useState<string | null>(null);
@@ -2010,6 +2025,7 @@ const Index = () => {
         driverLocationHistory={locationHistory}
         showDriverMarker={showDriverOnMap || !!nearbySearchingDriverPosition}
         groupPeers={groupPeers}
+        mapStyleId={mapStyleId}
         isNavigating={nav.isNavigating}
         travelMode={effectiveTravelMode}
         waypointMarkers={mapWaypointMarkers}
@@ -2207,6 +2223,7 @@ const Index = () => {
           onReportRoadAlert={roadAlerts.reportAlert}
           compassPermissionGranted={compassPermissionState === 'granted'}
           onRequestCompassPermission={handleRequestCompassPermission}
+          onCycleMapStyle={handleCycleMapStyle}
         />
       </MapView>
       </Suspense>

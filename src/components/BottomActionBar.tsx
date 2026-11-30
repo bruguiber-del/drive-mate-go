@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { Settings, Locate, Navigation, Compass } from "lucide-react";
+import { Settings, Locate, Navigation, Compass, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import DriverToggle from "@/components/DriverToggle";
 import PassengerToggle from "@/components/PassengerToggle";
@@ -30,6 +30,8 @@ interface BottomActionBarProps {
   /** true = ya concedido, el botón de brújula se oculta solo. */
   compassPermissionGranted?: boolean;
   onRequestCompassPermission?: () => void;
+  /** Estándar/satélite/relieve — un toque cicla al siguiente. */
+  onCycleMapStyle?: () => void;
 }
 
 /** Bottom overlay: the "start driving" CTA; the driver/passenger mode
@@ -53,6 +55,7 @@ const BottomActionBar = ({
   onReportRoadAlert,
   compassPermissionGranted,
   onRequestCompassPermission,
+  onCycleMapStyle,
 }: BottomActionBarProps) => {
   return (
     <>
@@ -156,6 +159,11 @@ const BottomActionBar = ({
             {!compassPermissionGranted && onRequestCompassPermission && (
               <Button variant="glass" size="icon" className="w-8 h-8" onClick={onRequestCompassPermission}>
                 <Compass className="w-4 h-4 text-primary" />
+              </Button>
+            )}
+            {onCycleMapStyle && (
+              <Button variant="glass" size="icon" className="w-8 h-8" onClick={onCycleMapStyle} aria-label="Cambiar tipo de mapa">
+                <Layers className="w-4 h-4 text-primary" />
               </Button>
             )}
           </div>

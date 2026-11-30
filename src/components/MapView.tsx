@@ -6,7 +6,7 @@ import type { RoadAlert } from '@/hooks/useRoadAlerts';
 import { ROAD_ALERT_LABEL, RADAR_FORCE_FIELD_RADIUS_M, RADAR_TRUST_CONFIRMATIONS } from '@/lib/roadAlerts';
 import { useDeviceHeading } from '@/hooks/useDeviceHeading';
 import { useOfficialRadars } from '@/hooks/useOfficialRadars';
-import { MAPBOX_TOKEN, MAPBOX_STYLE } from '@/lib/mapboxConfig';
+import { MAPBOX_TOKEN, MAPBOX_STYLE, MAPBOX_STYLE_URLS, type MapStyleId } from '@/lib/mapboxConfig';
 import {
   MIN_MOVE_METERS,
   approxMetersBetween,
@@ -86,6 +86,9 @@ interface MapViewProps {
   /** Coches de "viaje en grupo" — posición, próxima parada y destino de
    *  cada uno, en un azul propio que no se confunde con tus propias chapas. */
   groupPeers?: GroupTripPeer[];
+  /** Estándar/satélite/relieve — por defecto "standard" (el mismo
+   *  MAPBOX_STYLE de siempre, nada cambia si no se toca). */
+  mapStyleId?: MapStyleId;
   onCenterLocation?: () => void;
   isNavigating?: boolean;
   /** Perfil de ruta a usar: coche (con tráfico), a pie o bici. Por defecto coche. */
@@ -180,6 +183,7 @@ const MapView = ({
   driverLocationHistory,
   showDriverMarker,
   groupPeers = [],
+  mapStyleId = 'standard',
   isNavigating = false,
   travelMode = 'driving',
   waypointMarkers,
@@ -617,6 +621,32 @@ const MapView = ({
     // no cambiaría nada salvo volver a crear el mapa entero si no lo fuera.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // ── Tipo de mapa (estándar/satélite/relieve) ──────────────────────────────
+  // setStyle() sustituye TODO el estilo — Mapbox borra cualquier fuente/capa
+  // propia (ruta, zonas de radar, vista previa, ruta del conductor) y hay
+  // que volver a añadirlas; de eso se encargan los `styleRetryTick` ya
+  // repartidos por los demás efectos de este archivo, enganchados al
+  // primer 'idle' tras el cambio. Se salta a propósito en el primer
+  // render (el mapa ya nace con este mismo estilo, en el constructor de
+  // arriba) para no recargarlo dos veces nada más abrir la app.
+  const isFirstStyleRenderRef = useRef(true);
+  useEffect(() => {
+    if (isFirstStyleRenderRef.current) {
+      isFirstStyleRenderRef.current = false;
+      return;
+    }
+    if (!map.current) return;
+    const m = map.current;
+    m.setStyle(MAPBOX_STYLE_URLS[mapStyleId]);
+    // 'style.load' por sí solo no basta: si mapReady ya era true de antes
+    // (lo normal, el mapa llevaba un rato abierto), poner setMapReady(true)
+    // otra vez no cambia nada y ningún efecto se entera de que hay que
+    // volver a dibujar sus capas — por eso esto SIEMPRE empuja
+    // styleRetryTick a mano, en vez de fiarse de que algún otro estado
+    // cambie solo.
+    m.once('style.load', () => { setStyleRetryTick((t) => t + 1); });
+  }, [mapStyleId]);
 
   // ── Brújula: pide permiso sola, sin que el usuario tenga que tocar nada
   //    a propósito ──────────────────────────────────────────────────────────
@@ -1096,7 +1126,14 @@ const MapView = ({
   useEffect(() => {
     if (!map.current || !mapReady) return;
     const m = map.current;
-    if (!m.isStyleLoaded()) return;
+    if (!m.isStyleLoaded()) {
+      // Mismo motivo que el efecto de la ruta: si el estilo se está
+      // recargando justo ahora (p. ej. al cambiar de tipo de mapa), antes
+      // esto se quedaba sin reintentarlo nunca — las zonas de radar
+      // desaparecían para siempre hasta que cambiara algún otro dato.
+      m.once('idle', () => { setStyleRetryTick((t) => t + 1); });
+      return;
+    }
 
     roadAlertMarkersRef.current.forEach(mk => mk.remove());
     roadAlertMarkersRef.current = [];
@@ -1188,7 +1225,7 @@ const MapView = ({
       roadAlertMarkersRef.current.push(marker);
     }
     requestAnimationFrame(updateMarkerLabelVisibility);
-  }, [visibleRoadAlerts, mapReady, onConfirmRoadAlert, updateMarkerLabelVisibility]);
+  }, [visibleRoadAlerts, mapReady, onConfirmRoadAlert, updateMarkerLabelVisibility, styleRetryTick]);
 
   // ── Google-Maps-like 3D camera when navigating ────────────────────────────
   useEffect(() => {
@@ -1206,7 +1243,10 @@ const MapView = ({
   useEffect(() => {
     if (!map.current || !mapReady) return;
     const m = map.current;
-    if (!m.isStyleLoaded()) return;
+    if (!m.isStyleLoaded()) {
+      m.once('idle', () => { setStyleRetryTick((t) => t + 1); });
+      return;
+    }
 
     previewMarkersRef.current.forEach(mk => mk.remove());
     previewMarkersRef.current = [];
@@ -1288,7 +1328,7 @@ const MapView = ({
         resumeFollowTimerRef.current = null;
       }, 2500);
     }
-  }, [previewWaypoints, mapReady, updateMarkerLabelVisibility, reportFollowing]);
+  }, [previewWaypoints, mapReady, updateMarkerLabelVisibility, reportFollowing, styleRetryTick]);
 
   // ── Driver marker (passenger view) ────────────────────────────────────────
   useEffect(() => {
@@ -1378,6 +1418,13 @@ const MapView = ({
   useEffect(() => {
     if (!map.current || !mapReady) return;
     const m = map.current;
+    // Igual que los demás efectos que dibujan algo propio: si el estilo se
+    // está recargando (p. ej. al cambiar de tipo de mapa), tocar capas
+    // ahora mismo puede fallar — se reintenta en cuanto termine.
+    if (!m.isStyleLoaded()) {
+      m.once('idle', () => { setStyleRetryTick((t) => t + 1); });
+      return;
+    }
 
     const removeDriverRouteLayer = () => {
       if (m.getLayer(LYR_DRIVER_ROUTE)) m.removeLayer(LYR_DRIVER_ROUTE);
@@ -1392,7 +1439,11 @@ const MapView = ({
 
     const from: [number, number] = [driverLocation.latitude, driverLocation.longitude];
     const last = lastDriverRouteFetchRef.current;
-    if (last) {
+    // Si ya existe la capa, un movimiento pequeño no merece recalcular la
+    // ruta otra vez — pero si la capa no está (p. ej. la acaba de borrar un
+    // cambio de estilo de mapa), hay que pedirla de nuevo aunque el
+    // conductor no se haya movido nada.
+    if (last && m.getSource(SRC_DRIVER_ROUTE)) {
       const movedM = Math.sqrt((from[0] - last[0]) ** 2 + (from[1] - last[1]) ** 2) * 111_320;
       if (movedM < DRIVER_ROUTE_REFETCH_METERS) return;
     }
@@ -1429,7 +1480,7 @@ const MapView = ({
         }
       })
       .catch(() => {});
-  }, [driverLocation, driverPickupPoint, showDriverMarker, mapReady]);
+  }, [driverLocation, driverPickupPoint, showDriverMarker, mapReady, styleRetryTick]);
 
   // ── Expose map controls to window for the bottom-bar zoom buttons ─────────
   useEffect(() => {
