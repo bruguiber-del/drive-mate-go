@@ -30,6 +30,10 @@
 	<string>VIMATCH necesita la cámara para hacer una foto de tu carnet, tu matrícula o el documento del coche.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>VIMATCH necesita acceso a tus fotos para subir una foto de tu carnet, tu matrícula o el documento del coche.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>VIMATCH necesita el micrófono para la búsqueda por voz de destinos.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>VIMATCH usa el reconocimiento de voz para convertir lo que dices en una búsqueda de destino.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

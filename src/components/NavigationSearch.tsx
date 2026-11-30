@@ -2,10 +2,11 @@ import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   MapPin, Navigation, X, Clock, Loader2, Plane, Car, Footprints, Bike,
-  Fuel, ShoppingCart, Dumbbell, UtensilsCrossed, Coffee, ParkingCircle, Zap, Share2,
+  Fuel, ShoppingCart, Dumbbell, UtensilsCrossed, Coffee, ParkingCircle, Zap, Share2, Mic,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
+import { useVoiceSearch } from '@/hooks/useVoiceSearch';
 import { MAPBOX_TOKEN } from '@/lib/mapboxConfig';
 import { findNamedPlace } from '@/lib/namedPlaces';
 import { normalizeSearchQuery, dropTrailingN, mergeDeWithTrailingN, FAR_SUGGESTION_THRESHOLD_M } from '@/lib/searchQueryNormalize';
@@ -173,6 +174,14 @@ const NavigationSearch = ({
    *  su propio spinner sin bloquear el resto de la lista. */
   const [sharingId, setSharingId] = useState<string | null>(null);
   const { toast } = useToast();
+  const voiceSearch = useVoiceSearch();
+
+  const handleStartVoiceSearch = () => {
+    voiceSearch.startListening(
+      (text) => setDestination(text),
+      (message) => toast({ title: message, duration: 3000 }),
+    );
+  };
 
   // Nueva sesión de autocompletado cada vez que se abre el buscador, y
   // refresca la lista de recientes por si se navegó desde otra pantalla.
@@ -631,6 +640,28 @@ const NavigationSearch = ({
                 />
                 {isSearching && (
                   <Loader2 className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 animate-spin text-muted-foreground" />
+                )}
+                {!destination && !voiceSearch.isListening && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="absolute right-2 top-1/2 -translate-y-1/2"
+                    onClick={handleStartVoiceSearch}
+                    aria-label="Buscar por voz"
+                  >
+                    <Mic className="w-4 h-4 text-muted-foreground" />
+                  </Button>
+                )}
+                {voiceSearch.isListening && (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="absolute right-2 top-1/2 -translate-y-1/2"
+                    onClick={voiceSearch.stopListening}
+                    aria-label="Detener búsqueda por voz"
+                  >
+                    <Mic className="w-4 h-4 text-destructive animate-pulse" />
+                  </Button>
                 )}
                 {destination && !isSearching && (
                   <Button 
