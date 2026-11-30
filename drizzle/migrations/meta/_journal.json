@@ -204,6 +204,13 @@
       "when": 1795948660830,
       "tag": "0028_optimize_group_trip_access",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796061138738,
+      "tag": "0029_spotify_connections",
+      "breakpoints": true
     }
   ]
 }
