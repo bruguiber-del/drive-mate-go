@@ -43,10 +43,15 @@ export function useVoiceSearch() {
       } else if (!stoppedManuallyRef.current) {
         onError('No se entendió nada — inténtalo de nuevo.');
       }
-    } catch {
+    } catch (err) {
       setIsListening(false);
       if (!stoppedManuallyRef.current) {
-        onError('No se pudo escuchar — inténtalo de nuevo.');
+        // Se enseña el detalle real del fallo — un mensaje genérico no
+        // deja saber en qué paso concreto falla en un dispositivo real.
+        const code = (err as { code?: string })?.code;
+        const message = (err as { message?: string })?.message;
+        const detail = [code, message].filter(Boolean).join(': ');
+        onError(detail ? `No se pudo escuchar (${detail})` : 'No se pudo escuchar — inténtalo de nuevo.');
       }
     }
   }, []);
