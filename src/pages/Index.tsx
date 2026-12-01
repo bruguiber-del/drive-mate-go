@@ -1242,19 +1242,12 @@ const Index = () => {
     setGroupCode(null);
   }, [trip.activeTripId]);
 
-  const handleGroupToggle = useCallback(() => {
-    if (isGroupMode) {
-      handleLeaveGroup();
-      return;
-    }
-    if (!isDriverMode) {
-      toast({ title: 'Activa primero el modo conductor', duration: 2500 });
-      return;
-    }
-    setIsPassengerMode(false);
-    setIsGroupMode(true);
-    setShowGroupSheet(true);
-  }, [isGroupMode, isDriverMode, handleLeaveGroup, toast]);
+  // "Viaje en grupo" exige ser conductor (tu posición solo se retransmite
+  // en modo conductor) — en vez de bloquear pidiendo activarlo a mano,
+  // esta marca hace que, al terminar de elegir vehículo más abajo
+  // (handleVehicleSelected), se entre en el grupo solo, sin un segundo
+  // toque aparte.
+  const pendingGroupAfterDriverRef = useRef(false);
 
   const handleDriverToggle = useCallback(async () => {
     if (!isDriverMode) {
@@ -1281,6 +1274,7 @@ const Index = () => {
     // pasajeros con un vehículo sin verificar — antes solo subía el precio
     // un 15%, no impedía nada de verdad.
     if (vehicles.activeVehicle?.verificationStatus !== "verified") {
+      pendingGroupAfterDriverRef.current = false;
       toast({
         title: "Vehículo sin verificar",
         description: "Verifica la matrícula de tu vehículo antes de poder activar el modo conductor.",
@@ -1297,6 +1291,7 @@ const Index = () => {
     const { data: connectData } = await supabase.functions.invoke("stripe-connect-status", { body: {} });
     const onboarded = !!(connectData as { onboarded?: boolean } | null)?.onboarded;
     if (!onboarded) {
+      pendingGroupAfterDriverRef.current = false;
       toast({
         title: "Completa el alta de cobros antes de activarte",
         description: "Sin ella, Stripe no te puede pagar lo que cobres a tus pasajeros.",
@@ -1320,7 +1315,29 @@ const Index = () => {
       description: `Usando ${vehicles.activeVehicle.brand} ${vehicles.activeVehicle.model} · ${vehicles.activeVehicle.licensePlate}`,
       duration: 1800,
     });
+    if (pendingGroupAfterDriverRef.current) {
+      pendingGroupAfterDriverRef.current = false;
+      setIsGroupMode(true);
+      setShowGroupSheet(true);
+    }
   }, [vehicles.activeVehicle, toast, driverSim, trip, modals]);
+
+  const handleGroupToggle = useCallback(() => {
+    if (isGroupMode) {
+      handleLeaveGroup();
+      return;
+    }
+    if (!isDriverMode) {
+      // Activa el modo conductor (eligiendo vehículo si hace falta) y,
+      // en cuanto quede activado de verdad, entra en el grupo solo.
+      pendingGroupAfterDriverRef.current = true;
+      handleDriverToggle();
+      return;
+    }
+    setIsPassengerMode(false);
+    setIsGroupMode(true);
+    setShowGroupSheet(true);
+  }, [isGroupMode, isDriverMode, handleLeaveGroup, handleDriverToggle]);
 
   const handleMenuNavigate = useCallback(
     (section: string) => {
@@ -2559,7 +2576,13 @@ const Index = () => {
 
       <VehicleManager
         isOpen={showVehicleManager}
-        onClose={() => setShowVehicleManager(false)}
+        onClose={() => {
+          // Si venía de "Viaje en grupo" pidiendo elegir vehículo primero
+          // y se cierra sin completar, que no se quede armado para la
+          // próxima vez que se active el modo conductor por otro motivo.
+          pendingGroupAfterDriverRef.current = false;
+          setShowVehicleManager(false);
+        }}
         vehicles={vehicles.vehicles}
         activeVehicleId={vehicles.activeVehicleId}
         onAdd={vehicles.addVehicle}
