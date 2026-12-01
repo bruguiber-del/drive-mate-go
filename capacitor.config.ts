@@ -5,7 +5,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 // identificador que se registre en el portal de Apple Developer).
 const config: CapacitorConfig = {
   appId: 'app.vimatch.ios',
-  appName: 'VIMATCH',
+  appName: 'Vimatch',
   webDir: 'dist',
 };
 
