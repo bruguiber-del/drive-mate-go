@@ -37,10 +37,12 @@ import { ToastAction } from "@/components/ui/toast";
 // Mapbox GL is heavy — load it lazily so the rest of the UI paints immediately.
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 const MapView = lazy(() => import("@/components/MapView"));
+const DestinationPreview = lazy(() => import("@/components/DestinationPreview"));
 import NavTopBar from "@/components/NavTopBar";
 import NavigationOverlays from "@/components/NavigationOverlays";
 import BottomActionBar from "@/components/BottomActionBar";
 import NavigationSearch from "@/components/NavigationSearch";
+import type { PreviewPlace } from "@/components/DestinationPreview";
 import DriverSettingsSheet from "@/components/DriverSettingsSheet";
 import PassengerSettingsSheet, { type PassengerSettingsData } from "@/components/PassengerSettingsSheet";
 import { supabase } from "@/integrations/supabase/client";
@@ -309,6 +311,7 @@ const Index = () => {
   /** Modo del buscador de NavigationSearch: 'destination' (por defecto,
    *  sustituye el destino) o 'stop' (añade una parada sin tocarlo). */
   const [searchMode, setSearchMode] = useState<"destination" | "stop">("destination");
+  const [previewPlace, setPreviewPlace] = useState<PreviewPlace | null>(null);
 
   const handleOpenDestinationSearch = useCallback(() => {
     setSearchMode("destination");
@@ -2366,6 +2369,7 @@ const Index = () => {
         isOpen={modals.showNavigationSearch}
         onClose={modals.closeNavigationSearch}
         onNavigate={nav.handleNavigate}
+        onPreviewPlace={(name, coords) => setPreviewPlace({ name, lat: coords.lat, lng: coords.lng })}
         userLocation={realUserLocation}
         travelMode={nav.travelMode}
         onTravelModeChange={nav.setTravelMode}
@@ -2373,6 +2377,19 @@ const Index = () => {
         onAddStop={handleAddStop}
         savedPlaces={savedPlaces.places}
       />
+
+      {previewPlace && (
+        <Suspense fallback={null}>
+          <DestinationPreview
+            place={previewPlace}
+            onClose={() => setPreviewPlace(null)}
+            onGo={(p) => {
+              nav.handleNavigate(p.name, { lat: p.lat, lng: p.lng }, nav.travelMode);
+              setPreviewPlace(null);
+            }}
+          />
+        </Suspense>
+      )}
 
 
       <PassengerSettingsSheet

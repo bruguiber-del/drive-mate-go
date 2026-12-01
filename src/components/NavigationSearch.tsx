@@ -20,6 +20,10 @@ interface NavigationSearchProps {
   isOpen: boolean;
   onClose: () => void;
   onNavigate: (destination: string, coords: { lng: number; lat: number }, mode: TravelMode) => void;
+  /** Resultado de búsqueda elegido (no parada ni sitio guardado) — en vez
+   *  de navegar al instante, enseña antes un pin en el mapa para
+   *  confirmar o compartir el sitio. */
+  onPreviewPlace: (name: string, coords: { lng: number; lat: number }) => void;
   /** Ubicación real del usuario [lat, lng] — se usa para priorizar resultados cercanos */
   userLocation?: [number, number] | null;
   /** Modo de transporte seleccionado; se conserva entre aperturas del buscador. */
@@ -151,6 +155,7 @@ const NavigationSearch = ({
   isOpen,
   onClose,
   onNavigate,
+  onPreviewPlace,
   userLocation,
   travelMode,
   onTravelModeChange,
@@ -369,7 +374,7 @@ const NavigationSearch = ({
         onAddStop?.(result.name, coords);
       } else {
         saveRecentDestination({ name: result.name, address: result.place_name, coords });
-        onNavigate(result.place_name, coords, travelMode);
+        onPreviewPlace(result.place_name, coords);
       }
       setDestination('');
       onClose();
@@ -384,7 +389,7 @@ const NavigationSearch = ({
           onAddStop?.(result.name, c);
         } else {
           saveRecentDestination({ name: result.name, address: result.place_name, coords: c });
-          onNavigate(result.place_name, c, travelMode);
+          onPreviewPlace(result.place_name, c);
         }
         setDestination('');
         onClose();
@@ -561,7 +566,7 @@ const NavigationSearch = ({
       onAddStop?.(result.name, coords);
     } else {
       saveRecentDestination({ name: result.name, address: result.place_name, coords });
-      onNavigate(result.place_name, coords, travelMode);
+      onPreviewPlace(result.place_name, coords);
     }
     setActiveCategory(null);
     setCategoryResults([]);
