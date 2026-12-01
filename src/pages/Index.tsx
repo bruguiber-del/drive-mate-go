@@ -2097,8 +2097,8 @@ const Index = () => {
           travelMode={effectiveTravelMode}
           isRouteLoading={nav.isRouteLoading}
           hasKnownLocation={!!realUserLocation}
-          isMuted={voice.isMuted}
-          onToggleMuted={voice.toggleMuted}
+          voiceSettings={voiceSettings}
+          onVoiceSettingsChange={setVoiceSettings}
           onStopNavigation={handleStopNavigation}
           savedPlaces={savedPlaces.places}
           onSelectSavedPlace={handleSelectSavedPlace}

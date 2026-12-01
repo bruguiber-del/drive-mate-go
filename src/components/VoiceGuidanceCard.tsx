@@ -2,14 +2,8 @@ import { useEffect, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
-import {
-  VOICE_LEVEL_DESCRIPTIONS,
-  VOICE_LEVEL_LABELS,
-  type VoiceGuidanceLevel,
-  type VoiceSettings,
-} from '@/hooks/useVoiceSettings';
+import type { VoiceSettings } from '@/hooks/useVoiceSettings';
 
-const LEVELS: VoiceGuidanceLevel[] = ['normal', 'quiet', 'alerts_only', 'off'];
 const NO_VOICE_OPTION = '__default__';
 
 interface VoiceGuidanceCardProps {
@@ -17,9 +11,9 @@ interface VoiceGuidanceCardProps {
   onChange: (update: VoiceSettings | ((prev: VoiceSettings) => VoiceSettings)) => void;
 }
 
-/** Nivel de indicaciones habladas y voz a usar — antes era un único
- *  interruptor silenciado/activado accesible solo desde la barra de
- *  navegación; ahora vive también aquí, con más opciones. */
+/** Tipo de voz a usar en las indicaciones habladas — el nivel (Normal/Poco
+ *  hablador/Solo alertas/Sin voz) ya no se elige aquí: se cambia tocando
+ *  el icono del altavoz en la barra de arriba mientras se navega. */
 const VoiceGuidanceCard = ({ settings, onChange }: VoiceGuidanceCardProps) => {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
 
@@ -63,42 +57,28 @@ const VoiceGuidanceCard = ({ settings, onChange }: VoiceGuidanceCardProps) => {
           <Volume2 className="w-5 h-5 text-muted-foreground" />
         </div>
         <div className="flex-1 min-w-0">
-          <p className="font-medium text-foreground">Indicaciones por voz</p>
-          <p className="text-sm text-muted-foreground">{VOICE_LEVEL_DESCRIPTIONS[settings.level]}</p>
+          <p className="font-medium text-foreground">Voz de las indicaciones</p>
+          <p className="text-sm text-muted-foreground">
+            El nivel (normal, poco hablador...) se cambia tocando el altavoz mientras navegas.
+          </p>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        {LEVELS.map((level) => (
-          <Button
-            key={level}
-            type="button"
-            size="sm"
-            variant={settings.level === level ? 'default' : 'outline'}
-            onClick={() => onChange((prev) => ({ ...prev, level }))}
-          >
-            {VOICE_LEVEL_LABELS[level]}
-          </Button>
-        ))}
-      </div>
-
-      {settings.level !== 'off' && (
-        <div className="flex items-center gap-2 pt-1">
-          <div className="flex-1">
-            <Combobox
-              options={voiceOptions}
-              value={settings.voiceName ?? NO_VOICE_OPTION}
-              onChange={(value) => onChange((prev) => ({ ...prev, voiceName: value === NO_VOICE_OPTION ? null : value }))}
-              placeholder="Voz"
-              searchPlaceholder="Buscar voz..."
-              emptyText="No se encontraron voces en español."
-            />
-          </div>
-          <Button type="button" size="sm" variant="outline" onClick={handleTestVoice}>
-            Probar
-          </Button>
+      <div className="flex items-center gap-2 pt-1">
+        <div className="flex-1">
+          <Combobox
+            options={voiceOptions}
+            value={settings.voiceName ?? NO_VOICE_OPTION}
+            onChange={(value) => onChange((prev) => ({ ...prev, voiceName: value === NO_VOICE_OPTION ? null : value }))}
+            placeholder="Voz"
+            searchPlaceholder="Buscar voz..."
+            emptyText="No se encontraron voces en español."
+          />
         </div>
-      )}
+        <Button type="button" size="sm" variant="outline" onClick={handleTestVoice}>
+          Probar
+        </Button>
+      </div>
     </div>
   );
 };

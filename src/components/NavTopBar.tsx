@@ -1,10 +1,14 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { Menu, Volume2, VolumeX, X, Plus, Home, Briefcase } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import SearchBar from "@/components/SearchBar";
 import type { TravelMode } from "@/hooks/useRouting";
 import type { SavedPlace, SavedPlaceKind } from "@/hooks/useSavedPlaces";
 import { getSavedPlaceIcon } from "@/lib/savedPlaceIcons";
+import { VOICE_LEVEL_LABELS, type VoiceGuidanceLevel, type VoiceSettings } from "@/hooks/useVoiceSettings";
+
+const VOICE_LEVELS: VoiceGuidanceLevel[] = ['normal', 'quiet', 'alerts_only', 'off'];
 
 const LONG_PRESS_MS = 400;
 const MOVE_CANCEL_PX = 10;
@@ -89,8 +93,8 @@ interface NavTopBarProps {
   isRouteLoading?: boolean;
   /** False until the first real GPS fix arrives. */
   hasKnownLocation?: boolean;
-  isMuted: boolean;
-  onToggleMuted: () => void;
+  voiceSettings: VoiceSettings;
+  onVoiceSettingsChange: (update: VoiceSettings | ((prev: VoiceSettings) => VoiceSettings)) => void;
   onStopNavigation: () => void;
   /** Casa, trabajo y demás — fila de un solo toque bajo el buscador. */
   savedPlaces: SavedPlace[];
@@ -111,14 +115,16 @@ const NavTopBar = ({
   travelMode = 'driving',
   isRouteLoading,
   hasKnownLocation = true,
-  isMuted,
-  onToggleMuted,
+  voiceSettings,
+  onVoiceSettingsChange,
   onStopNavigation,
   savedPlaces,
   onSelectSavedPlace,
   onManageSavedPlaces,
   onAddSavedPlaceKind,
 }: NavTopBarProps) => {
+  const [showVoiceMenu, setShowVoiceMenu] = useState(false);
+  const isMuted = voiceSettings.level === 'off';
   const homePlace = savedPlaces.find((p) => p.kind === 'home') ?? null;
   const workPlace = savedPlaces.find((p) => p.kind === 'work') ?? null;
   // Casa, Trabajo y el resto, todos en una sola fila reordenable — ya no
@@ -173,8 +179,8 @@ const NavTopBar = ({
               variant="glass"
               size="icon-sm"
               className="shrink-0"
-              onClick={onToggleMuted}
-              aria-label={isMuted ? "Activar voz" : "Silenciar voz"}
+              onClick={() => setShowVoiceMenu(true)}
+              aria-label="Indicaciones por voz"
             >
               {isMuted ? (
                 <VolumeX className="w-4 h-4 text-muted-foreground" />
@@ -233,6 +239,48 @@ const NavTopBar = ({
           </button>
         </div>
       )}
+
+      <AnimatePresence>
+        {showVoiceMenu && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] flex items-end justify-center pointer-events-auto"
+          >
+            <div className="absolute inset-0 bg-background/90 backdrop-blur-md" onClick={() => setShowVoiceMenu(false)} />
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+              className="relative w-full max-w-sm glass-strong rounded-t-3xl p-6 pb-8"
+            >
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-bold text-foreground">Indicaciones por voz</h3>
+                <button onClick={() => setShowVoiceMenu(false)} aria-label="Cerrar">
+                  <X className="w-5 h-5 text-muted-foreground" />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {VOICE_LEVELS.map((level) => (
+                  <Button
+                    key={level}
+                    type="button"
+                    variant={voiceSettings.level === level ? 'default' : 'outline'}
+                    onClick={() => {
+                      onVoiceSettingsChange((prev) => ({ ...prev, level }));
+                      setShowVoiceMenu(false);
+                    }}
+                  >
+                    {VOICE_LEVEL_LABELS[level]}
+                  </Button>
+                ))}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
