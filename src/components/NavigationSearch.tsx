@@ -412,8 +412,12 @@ const NavigationSearch = ({
         toast({ title: 'No se pudo compartir este sitio', duration: 2000 });
         return;
       }
-      const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lng}`;
-      const shareText = `${result.place_name}\n${mapsUrl}`;
+      // Dominio propio (no el de Google Maps) para que quien lo reciba y ya
+      // tenga VIMATCH lo abra directo en la app — ver apple-app-site-association
+      // y el listener appUrlOpen en Index.tsx. Sin la app, el enlace cae en la
+      // página de reserva (SharedLocation.tsx), que sí ofrece Google Maps.
+      const vimatchUrl = `https://vimatch-app.pages.dev/go?lat=${coords.lat}&lng=${coords.lng}&name=${encodeURIComponent(result.place_name)}`;
+      const shareText = `${result.place_name}\n${vimatchUrl}`;
       try {
         if (navigator.share) {
           await navigator.share({ text: shareText });

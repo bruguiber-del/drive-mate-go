@@ -7,6 +7,7 @@ import Index from "./pages/Index";
 import Auth from "./pages/Auth";
 import OAuthConsent from "./pages/OAuthConsent";
 import SpotifyCallback from "./pages/SpotifyCallback";
+import SharedLocation from "./pages/SharedLocation";
 import Privacy from "./pages/legal/Privacy";
 import Terms from "./pages/legal/Terms";
 import NotFound from "./pages/NotFound";
@@ -26,6 +27,7 @@ const App = () => (
           <Route path="/auth" element={<Auth />} />
           <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
           <Route path="/spotify-callback" element={<SpotifyCallback />} />
+          <Route path="/go" element={<SharedLocation />} />
           <Route path="/legal/privacidad" element={<Privacy />} />
           <Route path="/legal/terminos" element={<Terms />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}

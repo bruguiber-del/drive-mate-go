@@ -1,3 +1,4 @@
+import { App as CapacitorApp } from "@capacitor/app";
 import { haversineMeters } from "@/lib/geo";
 import { computeBearing, approxMetersBetween, distanceAlongRoute } from "@/lib/mapGeo";
 import { useErrandStops } from "@/hooks/useErrandStops";
@@ -324,6 +325,31 @@ const Index = () => {
     cancelTrip,
     onStop: () => tripEndRef.current(),
   });
+
+  // Enlace de ubicación compartido (p. ej. reenviado por WhatsApp) que abre
+  // la app por Universal Links (dominio vimatch-app.pages.dev/go, ver
+  // apple-app-site-association) — navega directo al punto, sin pasar por
+  // el buscador. Solo intercepta rutas "/go" propias; cualquier otro
+  // enlace (p. ej. el callback de login) lo ignora, sin interferir con los
+  // demás listeners de appUrlOpen ya existentes (Auth.tsx, Spotify...).
+  useEffect(() => {
+    let handle: { remove: () => void } | undefined;
+    CapacitorApp.addListener('appUrlOpen', ({ url }) => {
+      let parsed: URL;
+      try {
+        parsed = new URL(url);
+      } catch {
+        return;
+      }
+      if (!parsed.pathname.startsWith('/go')) return;
+      const lat = Number(parsed.searchParams.get('lat'));
+      const lng = Number(parsed.searchParams.get('lng'));
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      const name = parsed.searchParams.get('name') ?? 'Ubicación compartida';
+      nav.handleNavigate(name, { lat, lng });
+    }).then((h) => { handle = h; });
+    return () => handle?.remove();
+  }, [nav]);
 
   const handleOpenAddStopSearch = useCallback(() => {
     // Sin ruta activa, una "parada" no tiene a qué engancharse — en ese
