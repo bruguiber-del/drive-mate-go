@@ -1,0 +1,1 @@
+alter table public.trip_passengers add column if not exists receipt jsonb;

@@ -218,6 +218,13 @@
       "when": 1796062478845,
       "tag": "0030_trip_spotify_jam_link",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796248436823,
+      "tag": "0031_trip_passengers_receipt",
+      "breakpoints": true
     }
   ]
 }

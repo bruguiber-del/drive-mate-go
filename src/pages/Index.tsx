@@ -65,6 +65,7 @@ import { useSimulatedDriverPosition } from "@/hooks/useSimulatedDriverPosition";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import { useWaypoints, type Waypoint, type TripLeg } from "@/hooks/useWaypoints";
 import type { SimulatedPassenger, PassengerReceipt } from "@/hooks/usePassengerSimulation";
+import type { Json } from "@/integrations/supabase/types";
 import { useIncomingRealRequests } from "@/hooks/useIncomingRealRequests";
 import { useDriverPresence } from "@/hooks/useDriverPresence";
 import { useRealDriverSearch, REAL_SEARCH_RADIUS_KM } from "@/hooks/useRealDriverSearch";
@@ -1212,7 +1213,7 @@ const Index = () => {
             // El desglose completo (receipt) se guarda aquí, en el mismo
             // momento en que se fija el precio final — así el pasajero
             // puede ver su propio ticket al terminar, no solo el total.
-            .update({ status: "dropped_off", dropped_off_at: new Date().toISOString(), receipt: tracked.passenger.receipt })
+            .update({ status: "dropped_off", dropped_off_at: new Date().toISOString(), receipt: tracked.passenger.receipt as unknown as Json })
             .eq("trip_id", tripId)
             .eq("destination_lat", tracked.passenger.destination.lat)
             .eq("destination_lng", tracked.passenger.destination.lng)

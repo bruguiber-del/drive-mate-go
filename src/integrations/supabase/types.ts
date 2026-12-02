@@ -531,6 +531,7 @@ export type Database = {
           passenger_name: string | null
           picked_up_at: string | null
           price: number | null
+          receipt: Json | null
           status: string
           stripe_payment_intent_id: string | null
           trip_id: string
@@ -551,6 +552,7 @@ export type Database = {
           passenger_name?: string | null
           picked_up_at?: string | null
           price?: number | null
+          receipt?: Json | null
           status?: string
           stripe_payment_intent_id?: string | null
           trip_id: string
@@ -570,6 +572,7 @@ export type Database = {
           passenger_name?: string | null
           picked_up_at?: string | null
           price?: number | null
+          receipt?: Json | null
           status?: string
           stripe_payment_intent_id?: string | null
           trip_id?: string
