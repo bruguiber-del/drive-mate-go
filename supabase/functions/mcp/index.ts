@@ -144,7 +144,7 @@ var FUEL_COST_PER_KM = 0.126;
 var MAINTENANCE_PER_KM = 0.1;
 var TOTAL_COST_PER_KM = FUEL_COST_PER_KM + MAINTENANCE_PER_KM;
 var COMMISSION = 0.12;
-var MIN_PAIR_COMMISSION = 0.6;
+var STRIPE_FEE_PER_PASSENGER = 0.6;
 var MIN_PASSENGER_PRICE = 0.6;
 var PET_SURCHARGE = 2;
 var CHILD_SEAT_SURCHARGE = 1;
@@ -173,15 +173,19 @@ function calculatePrice({
   const extrasSurcharge = (hasPet ? PET_SURCHARGE : 0) + (hasChildSeat ? CHILD_SEAT_SURCHARGE : 0);
   const tripShare = totalCost / factor * trafficMultiplier;
   const detourCharge = detourSurcharge * trafficMultiplier;
-  const pairCommission = Math.max(tripShare * COMMISSION, MIN_PAIR_COMMISSION);
+  const pairCommission = tripShare * COMMISSION;
   const driverCommissionShare = pairCommission / 2;
   let commissionAmount = pairCommission / 2;
+  const totalStripeFee = STRIPE_FEE_PER_PASSENGER * passengerCount;
+  const stripeFeeShare = totalStripeFee / factor;
+  const driverStripeFeeShare = stripeFeeShare / passengerCount;
   const basePrice = tripShare + detourCharge + extrasSurcharge;
-  if (basePrice + commissionAmount < MIN_PASSENGER_PRICE) {
-    commissionAmount = MIN_PASSENGER_PRICE - basePrice;
+  const priceBeforeFloor = basePrice + commissionAmount + stripeFeeShare;
+  if (priceBeforeFloor < MIN_PASSENGER_PRICE) {
+    commissionAmount += MIN_PASSENGER_PRICE - priceBeforeFloor;
   }
-  const passengerPrice = basePrice + commissionAmount;
-  const driverIncome = basePrice - driverCommissionShare;
+  const passengerPrice = basePrice + commissionAmount + stripeFeeShare;
+  const driverIncome = basePrice - driverCommissionShare - driverStripeFeeShare;
   const driverGrossIncome = basePrice * passengerCount;
   const driverTotalIncome = driverIncome * passengerCount;
   const totalCommission = (commissionAmount + driverCommissionShare) * passengerCount;
@@ -195,6 +199,9 @@ function calculatePrice({
     driverTotalIncome: round2(driverTotalIncome),
     commissionAmount: round2(commissionAmount),
     totalCommission: round2(totalCommission),
+    stripeFeeShare: round2(stripeFeeShare),
+    driverStripeFeeShare: round2(driverStripeFeeShare),
+    totalStripeFee: round2(totalStripeFee),
     detourSurcharge: round2(detourSurcharge),
     extrasSurcharge: round2(extrasSurcharge),
     trafficMultiplier,

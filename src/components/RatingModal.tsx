@@ -27,9 +27,14 @@ interface RatingModalProps {
   /** Total ahorrado por el conductor este viaje gracias a compartir gastos
    *  con sus pasajeros — no aplica cuando quien valora es un pasajero. */
   totalSaved?: number;
-  /** Un ticket por pasajero (lo que pagó y por qué) — vacío cuando quien
-   *  valora es un pasajero, o en un viaje sin desglose guardado. */
+  /** Un ticket por pasajero (lo que pagó y por qué) — vacío si no hay
+   *  desglose guardado para este viaje. Del lado pasajero trae una sola
+   *  línea (la suya propia). */
   receiptLines?: { id: string; name: string; receipt: PassengerReceipt }[];
+  /** Quién ve este modal — decide el pie del ticket: el conductor ve su
+   *  comisión y lo que recibe de cada pasajero, el pasajero solo ve el
+   *  total que pagó (no tiene sentido enseñarle "Recibes"). */
+  viewerRole?: 'driver' | 'passenger';
   /** Valoración de la app en sí (no de las personas del viaje) — aparte del
    *  resto, se envía en el momento (no espera al botón "Enviar valoración"). */
   onSubmitAppRating?: (rating: number, review?: string) => void;
@@ -46,6 +51,7 @@ const RatingModal = ({
   tripInfo,
   totalSaved,
   receiptLines = [],
+  viewerRole = 'driver',
   onSubmitAppRating,
 }: RatingModalProps) => {
   const [ratings, setRatings] = useState<Record<string, number>>({});
@@ -101,6 +107,14 @@ const RatingModal = ({
   const totalDriverCommission = receiptLines.reduce((s, l) => s + l.receipt.driverCommissionShare, 0);
   const totalPassengerCommission = receiptLines.reduce((s, l) => s + l.receipt.commissionAmount, 0);
   const totalCommission = totalDriverCommission + totalPassengerCommission;
+  // Coste de Stripe — aparte de la comisión: a diferencia de esta, se
+  // reparte a partes iguales entre todos (conductor incluido), no por
+  // pares, así que sumar driverStripeFeeShare a lo largo de los pasajeros
+  // da directamente el único reparto igual del conductor, no uno por cada
+  // pasajero que lleve.
+  const totalDriverStripeFee = receiptLines.reduce((s, l) => s + l.receipt.driverStripeFeeShare, 0);
+  const totalPassengerStripeFee = receiptLines.reduce((s, l) => s + l.receipt.stripeFeeShare, 0);
+  const totalStripeFee = totalDriverStripeFee + totalPassengerStripeFee;
   // totalSaved ya es lo que el conductor recibe de verdad (driverIncome ya
   // descuenta su propia mitad de la comisión dentro de calculatePrice) — no
   // se le resta totalDriverCommission otra vez, eso la descontaría dos veces.
@@ -149,7 +163,9 @@ const RatingModal = ({
                 <div className="glass rounded-xl p-3">
                   <div className="flex items-center gap-2 mb-2">
                     <Receipt className="w-4 h-4 text-success shrink-0" />
-                    <p className="font-semibold text-foreground text-sm">Resumen del viaje</p>
+                    <p className="font-semibold text-foreground text-sm">
+                      {viewerRole === 'passenger' ? 'Lo que pagaste' : 'Resumen del viaje'}
+                    </p>
                   </div>
                   <div className="space-y-2 font-mono text-[11px]">
                     {receiptLines.map((l) => {
@@ -158,6 +174,7 @@ const RatingModal = ({
                         l.receipt.detourCharge > 0 && `desvío ${l.receipt.detourCharge.toFixed(2)}€`,
                         l.receipt.extrasSurcharge > 0 && `extras ${l.receipt.extrasSurcharge.toFixed(2)}€`,
                         `comisión ${l.receipt.commissionAmount.toFixed(2)}€`,
+                        l.receipt.stripeFeeShare > 0 && `stripe ${l.receipt.stripeFeeShare.toFixed(2)}€`,
                       ].filter(Boolean);
                       return (
                         <div key={l.id}>
@@ -179,29 +196,54 @@ const RatingModal = ({
                       );
                     })}
                   </div>
-                  <div className="border-t border-dashed border-border/60 mt-3 pt-2 space-y-1 font-mono text-[11px] text-muted-foreground">
-                    <div className="flex justify-between">
-                      <span>Total pasajeros</span>
+                  {viewerRole === 'passenger' ? (
+                    // Del lado pasajero no tiene sentido "Recibes" (eso es
+                    // lo que cobra el conductor) — solo el total que pagaste,
+                    // que ya es la suma del desglose de arriba.
+                    <div className="border-t border-dashed border-border/60 mt-3 pt-2 flex justify-between text-foreground font-sans font-bold text-sm">
+                      <span>Total pagado</span>
                       <span>{totalPaidByPassengers.toFixed(2)}€</span>
                     </div>
-                    {/* Tu propia mitad de la comisión — no la paga nadie
-                        visible, ya está descontada de "Recibes" más abajo.
-                        Se enseña aparte para que "Comisión VIMATCH" cuadre a
-                        simple vista con la suma de esta línea y la de cada
-                        pasajero. */}
-                    <div className="flex justify-between">
-                      <span>Tu comisión</span>
-                      <span>{totalDriverCommission.toFixed(2)}€</span>
+                  ) : (
+                    <div className="border-t border-dashed border-border/60 mt-3 pt-2 space-y-1 font-mono text-[11px] text-muted-foreground">
+                      <div className="flex justify-between">
+                        <span>Total pasajeros</span>
+                        <span>{totalPaidByPassengers.toFixed(2)}€</span>
+                      </div>
+                      {/* Tu propia mitad de la comisión — no la paga nadie
+                          visible, ya está descontada de "Recibes" más abajo.
+                          Se enseña aparte para que "Comisión VIMATCH" cuadre a
+                          simple vista con la suma de esta línea y la de cada
+                          pasajero. */}
+                      <div className="flex justify-between">
+                        <span>Tu comisión</span>
+                        <span>{totalDriverCommission.toFixed(2)}€</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Comisión VIMATCH</span>
+                        <span>{totalCommission.toFixed(2)}€</span>
+                      </div>
+                      {/* Coste de Stripe, aparte de la comisión — a partes
+                          iguales entre todos (conductor incluido), por eso tu
+                          parte no escala con cuántos pasajeros lleves. */}
+                      {totalStripeFee > 0 && (
+                        <>
+                          <div className="flex justify-between">
+                            <span>Tu parte de Stripe</span>
+                            <span>{totalDriverStripeFee.toFixed(2)}€</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span>Coste Stripe total</span>
+                            <span>{totalStripeFee.toFixed(2)}€</span>
+                          </div>
+                        </>
+                      )}
+                      <div className="flex justify-between text-foreground font-sans font-bold text-sm">
+                        <span>Recibes</span>
+                        <span className="text-success">{driverNet.toFixed(2)}€</span>
+                      </div>
                     </div>
-                    <div className="flex justify-between">
-                      <span>Comisión VIMATCH</span>
-                      <span>{totalCommission.toFixed(2)}€</span>
-                    </div>
-                    <div className="flex justify-between text-foreground font-sans font-bold text-sm">
-                      <span>Recibes</span>
-                      <span className="text-success">{driverNet.toFixed(2)}€</span>
-                    </div>
-                  </div>
+                  )}
                 </div>
               ) : (
                 totalSaved != null &&

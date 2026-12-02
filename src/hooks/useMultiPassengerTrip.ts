@@ -80,6 +80,8 @@ function recomputeCompensation(
           extrasSurcharge: pricing.extrasSurcharge,
           commissionAmount: isFriend ? 0 : pricing.commissionAmount,
           driverCommissionShare: isFriend ? 0 : pricing.driverCommissionShare,
+          stripeFeeShare: isFriend ? 0 : pricing.stripeFeeShare,
+          driverStripeFeeShare: isFriend ? 0 : pricing.driverStripeFeeShare,
         },
       },
     };

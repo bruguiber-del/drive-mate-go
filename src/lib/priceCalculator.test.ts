@@ -5,7 +5,7 @@ import {
   COMMISSION,
   PET_SURCHARGE,
   CHILD_SEAT_SURCHARGE,
-  MIN_PAIR_COMMISSION,
+  STRIPE_FEE_PER_PASSENGER,
   MIN_PASSENGER_PRICE,
 } from "./priceCalculator";
 
@@ -15,27 +15,45 @@ describe("calculatePrice", () => {
     expect(r.totalCost).toBe(16.95);
     // factor = 2 pasajeros + 1 conductor = 3
     expect(r.basePrice).toBe(5.65);
-    expect(r.passengerPrice).toBe(5.99);
     expect(r.driverGrossIncome).toBe(11.3);
     expect(r.driverCommissionShare).toBe(0.34);
-    expect(r.driverTotalIncome).toBe(10.62);
     expect(r.totalCommission).toBe(1.36);
     expect(r.trafficMultiplier).toBe(1);
+    // Coste de Stripe: 0.6€ × 2 pasajeros = 1.2€, repartidos a partes
+    // iguales entre 2 pasajeros + conductor = 0.4€ cada uno — el conductor
+    // paga esos 0.4€ UNA vez en total (0.2€ por cada uno de los 2
+    // pasajeros, no 0.4€ por cada uno de ellos).
+    expect(r.stripeFeeShare).toBe(0.4);
+    expect(r.driverStripeFeeShare).toBe(0.2);
+    expect(r.totalStripeFee).toBe(1.2);
+    expect(r.passengerPrice).toBe(6.39);
+    expect(r.driverIncome).toBe(5.11);
+    expect(r.driverTotalIncome).toBe(10.22);
   });
 
   it("splits the pair's commission half and half — neither side pays the full 12% alone", () => {
     const r = calculatePrice({ distanceKm: 40, passengerCount: 3 });
     // Misma cifra a cada lado: ni el conductor ni el pasajero pagan el 12%
-    // completo, cada uno paga la mitad (6 puntos).
+    // completo, cada uno paga la mitad (6 puntos) — ya no hay ningún suelo
+    // mezclado con la comisión, así que esto es siempre el 12% exacto sobre
+    // tripShare (el suelo real de Stripe vive aparte, ver STRIPE_FEE_PER_PASSENGER).
     expect(r.driverCommissionShare).toBeCloseTo(r.commissionAmount, 2);
-    // Por debajo de MIN_PAIR_COMMISSION manda el mínimo, no el 12% exacto
-    // (este trayecto es corto de sobra para que entre en juego). Precisión
-    // a 1 decimal: cada mitad se redondea aparte a céntimos.
-    expect(r.commissionAmount + r.driverCommissionShare).toBeCloseTo(
-      Math.max(r.tripShare * COMMISSION, MIN_PAIR_COMMISSION),
-      1,
-    );
+    // Precisión a 1 decimal: cada mitad se redondea aparte a céntimos.
+    expect(r.commissionAmount + r.driverCommissionShare).toBeCloseTo(r.tripShare * COMMISSION, 1);
     expect(r.driverTotalIncome).toBeCloseTo(r.driverIncome * 3, 1);
+  });
+
+  it("splits the real Stripe cost equally among everyone in the car — never duplicated per passenger", () => {
+    const one = calculatePrice({ distanceKm: 75, passengerCount: 1 });
+    // Con un solo pasajero sigue siendo 50/50, como siempre.
+    expect(one.stripeFeeShare).toBeCloseTo(STRIPE_FEE_PER_PASSENGER / 2, 2);
+    expect(one.driverStripeFeeShare).toBeCloseTo(STRIPE_FEE_PER_PASSENGER / 2, 2);
+
+    const two = calculatePrice({ distanceKm: 75, passengerCount: 2 });
+    // Con 2 pasajeros, el conductor paga en TOTAL lo mismo que cada
+    // pasajero — no el doble por llevar a dos.
+    expect(two.driverStripeFeeShare * 2).toBeCloseTo(two.stripeFeeShare, 2);
+    expect(two.totalStripeFee).toBe(STRIPE_FEE_PER_PASSENGER * 2);
   });
 
   it("does not make the driver pay commission on another passenger's own detour or extras", () => {
@@ -52,12 +70,11 @@ describe("calculatePrice", () => {
     expect(withDetourAndExtras.driverCommissionShare).toBeCloseTo(plain.driverCommissionShare, 2);
   });
 
-  it("charges commission on top of the base price — half from each side", () => {
+  it("charges commission and the Stripe share on top of the base price — half of each from each side", () => {
     const r = calculatePrice({ distanceKm: 10, passengerCount: 1 });
-    // Trayecto corto: manda MIN_PAIR_COMMISSION, no el 12% exacto.
-    expect(r.commissionAmount).toBeCloseTo(Math.max(r.tripShare * COMMISSION, MIN_PAIR_COMMISSION) / 2, 2);
-    expect(r.passengerPrice).toBeCloseTo(r.basePrice + r.commissionAmount, 2);
-    expect(r.driverIncome).toBeCloseTo(r.basePrice - r.driverCommissionShare, 2);
+    expect(r.commissionAmount).toBeCloseTo((r.tripShare * COMMISSION) / 2, 2);
+    expect(r.passengerPrice).toBeCloseTo(r.basePrice + r.commissionAmount + r.stripeFeeShare, 2);
+    expect(r.driverIncome).toBeCloseTo(r.basePrice - r.driverCommissionShare - r.driverStripeFeeShare, 2);
   });
 
   it("divides the cost among the driver and all passengers (more passengers, lower price each)", () => {
@@ -119,31 +136,21 @@ describe("calculatePrice", () => {
     // factor = 1 pasajero + 1 conductor = 2
     expect(r.basePrice).toBe(1.3);
     expect(r.driverGrossIncome).toBe(1.3);
-    // Trayecto corto: el 12% (0,08€) no llega a MIN_PAIR_COMMISSION, así
-    // que manda el mínimo (0,30€ cada lado).
-    expect(r.driverCommissionShare).toBe(MIN_PAIR_COMMISSION / 2);
-    expect(r.driverTotalIncome).toBeCloseTo(r.basePrice - MIN_PAIR_COMMISSION / 2, 2);
-  });
-
-  it("falls back to the minimum pair commission on short trips, where 12% would not cover Stripe's fees", () => {
-    const short = calculatePrice({ distanceKm: 10, passengerCount: 1, costPerKm: 0.26 });
-    expect(short.tripShare * COMMISSION).toBeLessThan(MIN_PAIR_COMMISSION);
-    expect(short.commissionAmount + short.driverCommissionShare).toBeCloseTo(MIN_PAIR_COMMISSION, 2);
-  });
-
-  it("still uses the plain 12% on long trips, where it already exceeds the minimum", () => {
-    const long = calculatePrice({ distanceKm: 75, passengerCount: 2 });
-    expect(long.tripShare * COMMISSION).toBeGreaterThan(MIN_PAIR_COMMISSION);
-    expect(long.commissionAmount + long.driverCommissionShare).toBeCloseTo(long.tripShare * COMMISSION, 2);
+    // Con un solo pasajero, el coste de Stripe sale 50/50 — igual que antes.
+    expect(r.stripeFeeShare).toBeCloseTo(STRIPE_FEE_PER_PASSENGER / 2, 2);
+    expect(r.driverStripeFeeShare).toBeCloseTo(STRIPE_FEE_PER_PASSENGER / 2, 2);
+    expect(r.driverIncome).toBeCloseTo(r.basePrice - r.driverCommissionShare - r.driverStripeFeeShare, 2);
   });
 
   it("never prices a passenger below Stripe's own minimum chargeable amount", () => {
-    // Trayecto brevísimo: ni el tramo compartido ni el mínimo de comisión
-    // por sí solos llegarían a MIN_PASSENGER_PRICE sin el suelo absoluto.
+    // Trayecto brevísimo: ni el tramo compartido, ni la comisión, ni la
+    // parte de Stripe por sí solos llegarían a MIN_PASSENGER_PRICE sin el
+    // suelo absoluto.
     const tiny = calculatePrice({ distanceKm: 1, passengerCount: 1, costPerKm: 0.1 });
     expect(tiny.passengerPrice).toBeGreaterThanOrEqual(MIN_PASSENGER_PRICE);
-    // El suelo se mantiene consistente con el desglose: precio = base + comisión.
-    expect(tiny.passengerPrice).toBeCloseTo(tiny.basePrice + tiny.commissionAmount, 2);
+    // El suelo se mantiene consistente con el desglose: precio = base +
+    // comisión + parte de Stripe.
+    expect(tiny.passengerPrice).toBeCloseTo(tiny.basePrice + tiny.commissionAmount + tiny.stripeFeeShare, 2);
   });
 
   it("applies traffic multipliers", () => {
@@ -163,7 +170,10 @@ describe("calculatePrice", () => {
     });
     expect(withExtras.extrasSurcharge).toBe(PET_SURCHARGE + CHILD_SEAT_SURCHARGE);
     expect(withExtras.basePrice).toBeCloseTo(base.basePrice + withExtras.extrasSurcharge, 2);
-    expect(withExtras.passengerPrice).toBeCloseTo(withExtras.basePrice + withExtras.commissionAmount, 2);
+    expect(withExtras.passengerPrice).toBeCloseTo(
+      withExtras.basePrice + withExtras.commissionAmount + withExtras.stripeFeeShare,
+      2,
+    );
     // Los extras no llevan comisión — son coste real sin margen, igual que
     // el desvío — así que la comisión sale igual con o sin ellos.
     expect(withExtras.commissionAmount).toBeCloseTo(base.commissionAmount, 2);

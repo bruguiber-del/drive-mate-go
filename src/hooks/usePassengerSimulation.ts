@@ -31,6 +31,12 @@ export interface PassengerReceipt {
   /** La parte de ESA comisión que puso el conductor por este mismo tramo
    *  (no la paga el pasajero, pero hace falta para el total de VIMATCH). */
   driverCommissionShare: number;
+  /** Su parte, a partes iguales con el resto de ocupantes (conductor
+   *  incluido), del coste real de Stripe — aparte de la comisión. */
+  stripeFeeShare: number;
+  /** La parte de ESE reparto igual de Stripe que puso el conductor por este
+   *  mismo pasajero (ya dividida entre los pasajeros actuales). */
+  driverStripeFeeShare: number;
 }
 
 export interface SimulatedPassenger {
@@ -258,6 +264,15 @@ export type VerifyResult =
  *  añade SOLO esta candidata. Así el número no depende de una ruta calculada
  *  antes, de otra posición ni de paradas ya movidas. Si Mapbox no responde,
  *  no se ofrece el candidato. */
+// Si el pasajero está literalmente donde ya está el conductor, no hace
+// falta ninguna parada real para recogerlo — insertar ahí un waypoint de
+// Mapbox (aunque coincida con el origen) puede producir una maniobra
+// artificial (p. ej. en una rotonda, "llegar" y "salir" del mismo punto
+// desde ángulos distintos) que infla el desvío medido sin que exista un
+// desvío real. Por debajo de este radio se omite la parada de recogida —
+// el desvío de ese pasajero sale solo de insertar su bajada.
+const PICKUP_AT_DRIVER_LOCATION_THRESHOLD_KM = 0.03; // 30 m
+
 export async function verifyRealDetour(
   driverLat: number,
   driverLng: number,
@@ -277,8 +292,12 @@ export async function verifyRealDetour(
     }
     existingStops.push({ kind: 'dropoff', lat: p.destination.lat, lng: p.destination.lng, passengerId: p.id, passengerName: p.name });
   }
+  const pickupAtDriverLocation =
+    haversineKm(driverLat, driverLng, draft.pickupLat, draft.pickupLng) < PICKUP_AT_DRIVER_LOCATION_THRESHOLD_KM;
   const candidateStops = [
-    { kind: 'pickup' as const, lat: draft.pickupLat, lng: draft.pickupLng, passengerId: candidateId, passengerName: draft.name },
+    ...(pickupAtDriverLocation
+      ? []
+      : [{ kind: 'pickup' as const, lat: draft.pickupLat, lng: draft.pickupLng, passengerId: candidateId, passengerName: draft.name }]),
     { kind: 'dropoff' as const, lat: draft.destLat, lng: draft.destLng, passengerId: candidateId, passengerName: draft.name },
   ];
 
@@ -488,6 +507,8 @@ export function usePassengerSimulation({
         extrasSurcharge: pricing.extrasSurcharge,
         commissionAmount: pricing.commissionAmount,
         driverCommissionShare: pricing.driverCommissionShare,
+        stripeFeeShare: pricing.stripeFeeShare,
+        driverStripeFeeShare: pricing.driverStripeFeeShare,
       },
     };
 

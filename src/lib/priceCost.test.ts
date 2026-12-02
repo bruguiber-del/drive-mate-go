@@ -2,13 +2,13 @@ import { describe, it, expect } from "vitest";
 import { calculatePrice, PET_SURCHARGE, CHILD_SEAT_SURCHARGE } from "./priceCalculator";
 
 describe("calculatePrice cost sharing", () => {
-  it("adds half the commission on top for the passenger, and takes the other half from the driver", () => {
+  it("adds half the commission (and the Stripe share) on top for the passenger, and takes the other half from the driver", () => {
     const p = calculatePrice({ distanceKm: 10, passengerCount: 2 });
-    expect(p.passengerPrice).toBeCloseTo(p.basePrice + p.commissionAmount, 2);
+    expect(p.passengerPrice).toBeCloseTo(p.basePrice + p.commissionAmount + p.stripeFeeShare, 2);
     // Precisión a 1 decimal: basePrice, driverIncome y driverCommissionShare
     // se redondean cada uno por separado a céntimos, así que compararlos
     // entre sí puede quedar a un céntimo exacto de diferencia.
-    expect(p.driverIncome).toBeCloseTo(p.basePrice - p.driverCommissionShare, 1);
+    expect(p.driverIncome).toBeCloseTo(p.basePrice - p.driverCommissionShare - p.driverStripeFeeShare, 1);
     expect(p.commissionAmount).toBeCloseTo(p.driverCommissionShare, 2);
   });
 

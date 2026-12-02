@@ -2,18 +2,28 @@
 // VIMATCH sí se queda una comisión real)
 // Formula:
 //   tramo_compartido = (coste_real_del_trayecto) / (nº_pasajeros + 1)
-//   comisión_del_par = MAYOR entre (tramo_compartido × 12%) y un mínimo fijo
-//     (MIN_PAIR_COMMISSION) — en trayectos cortos el 12% no llega a cubrir lo
-//     que cobra Stripe por procesar la tarjeta y transferir al conductor, así
-//     que por debajo de ese mínimo manda el importe fijo, no el porcentaje.
-//     Se reparte a MEDIAS entre el conductor y ESE pasajero (ninguno paga el
-//     100% él solo). Ni el desvío ni los extras llevan comisión: son coste
-//     real de ese pasajero en concreto, sin margen.
+//   comisión_del_par = tramo_compartido × 12% — se reparte a MEDIAS entre el
+//     conductor y ESE pasajero (ninguno paga el 100% él solo). Ni el desvío
+//     ni los extras llevan comisión: son coste real de ese pasajero en
+//     concreto, sin margen. Esto escala con cada pasajero: a más gente, más
+//     veces se paga (es un % real sobre el tramo de cada uno).
+//   coste_de_stripe = STRIPE_FEE_PER_PASSENGER × nº_pasajeros — el coste real
+//     de procesar una tarjeta y transferir al conductor es (casi) el mismo
+//     por cada pasajero que paga por separado, así que el total escala con
+//     ellos — pero A DIFERENCIA de la comisión, este coste se reparte a
+//     PARTES IGUALES entre TODOS los que van en el coche (conductor
+//     incluido), no por pares: con 1 pasajero sale 50/50 (igual que antes),
+//     con más pasajeros cada uno — conductor incluido — paga lo mismo, en
+//     vez de que el conductor pague una vez por cada pasajero que lleve.
 //   precio_pasajero = MAYOR entre (tramo_compartido + desvío + extras + su
-//     mitad de comisión) y un suelo absoluto (MIN_PASSENGER_PRICE) — Stripe
-//     no deja cobrar menos de 0,50€ en ningún cargo; este suelo asegura que
-//     nunca se intenta cobrar por debajo de eso, con margen de sobra.
-//   conductor_recibe = tramo_compartido + desvío + extras − su mitad de comisión
+//     mitad de comisión + su parte igual del coste de Stripe) y un suelo
+//     absoluto (MIN_PASSENGER_PRICE) — Stripe no deja cobrar menos de 0,50€
+//     en ningún cargo; este suelo asegura que nunca se intenta cobrar por
+//     debajo de eso, con margen de sobra.
+//   conductor_recibe = tramo_compartido + desvío + extras − su mitad de
+//     comisión (de ESTE pasajero) − su parte igual del coste de Stripe
+//     (repartida entre los pasajeros actuales, para que sumada dé un único
+//     reparto igual, no uno por cada pasajero)
 
 import { LEGAL_MAX_COST_PER_KM } from '@/lib/vehiclePricing';
 
@@ -25,15 +35,17 @@ import { LEGAL_MAX_COST_PER_KM } from '@/lib/vehiclePricing';
 export const FUEL_COST_PER_KM = 0.126;       // €/km (gasolina ~1,94€, 6,5L/100km)
 export const MAINTENANCE_PER_KM = 0.10;      // €/km (ruedas, revisiones, etc.)
 export const TOTAL_COST_PER_KM = FUEL_COST_PER_KM + MAINTENANCE_PER_KM; // ≈0,226 €/km
-export const COMMISSION = 0.12;              // 12% VIMATCH
+export const COMMISSION = 0.12;              // 12% VIMATCH, sobre el tramo compartido de cada pasajero
 
-// Suelo de la comisión (antes de repartir a medias) y del precio final al
-// pasajero — pensados contra el coste real de Stripe: cobrar la tarjeta
-// (1,5% + 0,25€, stripe.com/es/pricing) más transferir al conductor con
-// "Tú controlas las tarifas" (0,25% + 0,10€, stripe.com/es/connect/pricing)
+// Coste real de Stripe por cada pasajero que paga por separado — cobrar la
+// tarjeta (1,5% + 0,25€, stripe.com/es/pricing) más transferir al conductor
+// con "Tú controlas las tarifas" (0,25% + 0,10€, stripe.com/es/connect/pricing)
 // suman ≈0,35-0,40€ fijos en un trayecto corto. 0,60€ cubre eso de sobra y
-// deja ~0,20€ de margen real para VIMATCH, no solo cubrir el gasto.
-export const MIN_PAIR_COMMISSION = 0.6;      // €, antes de repartir a medias
+// deja ~0,20€ de margen real para VIMATCH. A diferencia de la comisión del
+// 12%, este coste es (casi) el mismo para cualquiera que vaya en el coche,
+// así que su TOTAL (uno por cada pasajero) se reparte a partes iguales
+// entre todos los ocupantes — ver STRIPE_FEE_PER_PASSENGER más abajo.
+export const STRIPE_FEE_PER_PASSENGER = 0.6; // €, coste real por transacción, antes de repartir
 export const MIN_PASSENGER_PRICE = 0.6;      // €, suelo absoluto (Stripe exige ≥0,50€ por cargo)
 
 // Aportaciones fijas por extras — justificadas como reparto de un coste real
@@ -86,7 +98,9 @@ export interface PriceBreakdown {
   /** Final price the passenger pays: basePrice + su mitad de la comisión. */
   passengerPrice: number;
   /** Lo que el conductor recibe de ESTE pasajero, ya descontada su propia
-   *  mitad de la comisión (basePrice - driverCommissionShare). */
+   *  mitad de la comisión y su parte (ya dividida entre los pasajeros
+   *  actuales) del coste de Stripe (basePrice - driverCommissionShare -
+   *  driverStripeFeeShare). */
   driverIncome: number;
   /** Lo recaudado de todos los pasajeros (basePrice × passengerCount), antes
    *  de restarle al conductor su propia parte de comisión. */
@@ -102,9 +116,24 @@ export interface PriceBreakdown {
   /** La mitad de la comisión de este par que paga el pasajero (misma cifra
    *  que driverCommissionShare: la comisión se reparte a medias). */
   commissionAmount: number;
-  /** Comisión total de VIMATCH por este pasajero: su mitad + la del
-   *  conductor por este mismo tramo (commissionAmount + driverCommissionShare). */
+  /** Comisión total de VIMATCH (12%) por este pasajero: su mitad + la del
+   *  conductor por este mismo tramo (commissionAmount + driverCommissionShare).
+   *  No incluye el coste de Stripe (ver totalStripeFee). */
   totalCommission: number;
+  /** Su parte, A PARTES IGUALES con el resto de ocupantes (conductor
+   *  incluido), del coste real de Stripe por este pasajero — no se reparte
+   *  por pares como la comisión, así que no depende de cuántos pasajeros
+   *  más lleve el conductor. */
+  stripeFeeShare: number;
+  /** La parte del reparto igual de Stripe que le toca al conductor por
+   *  ESTE pasajero — ya dividida entre los pasajeros actuales
+   *  (stripeFeeShare / passengerCount), para que sumada a lo largo de todos
+   *  dé un único reparto igual, no uno por cada pasajero que lleve. */
+  driverStripeFeeShare: number;
+  /** Coste real de Stripe de todo el viaje (STRIPE_FEE_PER_PASSENGER ×
+   *  passengerCount) — lo que de verdad cuesta procesar los cargos de todos
+   *  los pasajeros, antes de repartirlo a partes iguales. */
+  totalStripeFee: number;
   /** Detour surcharge applied to base price */
   detourSurcharge: number;
   /** Suma de aportaciones fijas por mascota/silla infantil */
@@ -128,12 +157,16 @@ export interface PriceBreakdown {
  * Example for 75km, 2 passengers, no detour, normal traffic:
  *   totalCost = 75 × 0.226 = 16.95€
  *   tripShare = 16.95 / 3 = 5.65€             (factor = 2 pasajeros + 1 conductor)
- *   pairCommission = 5.65 × 0.12 = 0.68€      (comisión de ESTE par, antes de repartir)
+ *   pairCommission = 5.65 × 0.12 = 0.68€      (comisión VIMATCH de ESTE par, antes de repartir)
  *   commissionAmount = driverCommissionShare = 0.68 / 2 = 0.34€  (mitad cada uno)
- *   passengerPrice = 5.65 + 0.34 = 5.99€
- *   driverIncome = 5.65 − 0.34 = 5.31€        (de ESTE pasajero)
- *   driverTotalIncome = 5.31 × 2 = 10.62€     (de los 2 pasajeros)
+ *   stripeFeeTotal = 0.6 × 2 = 1.2€           (coste real de Stripe, uno por pasajero)
+ *   stripeFeeShare = 1.2 / 3 = 0.4€           (a partes iguales entre 2 pasajeros + conductor)
+ *   driverStripeFeeShare = 0.4 / 2 = 0.2€     (la parte del conductor, dividida entre los 2 pasajeros)
+ *   passengerPrice = 5.65 + 0.34 + 0.4 = 6.39€
+ *   driverIncome = 5.65 − 0.34 − 0.2 = 5.11€  (de ESTE pasajero)
+ *   driverTotalIncome = 5.11 × 2 = 10.22€     (de los 2 pasajeros — el conductor paga 0.4€ de Stripe EN TOTAL, no 0.4 por cada uno)
  *   totalCommission = (0.34 + 0.34) × 2 = 1.36€
+ *   totalStripeFee = 0.6 × 2 = 1.2€           (0.4 de cada pasajero + 0.4 del conductor)
  */
 export function calculatePrice({
   distanceKm,
@@ -175,24 +208,35 @@ export function calculatePrice({
 
   // La comisión del 12% es de ESTE PAR conductor-pasajero, sobre su tramo
   // compartido — y se reparte a MEDIAS entre los dos, nunca el 12% completo
-  // por cada lado (eso serían 24 puntos entre los dos, no 12). Por debajo
-  // de MIN_PAIR_COMMISSION manda el mínimo, no el porcentaje: en trayectos
-  // cortos el 12% no cubriría ni lo que cobra Stripe.
-  const pairCommission = Math.max(tripShare * COMMISSION, MIN_PAIR_COMMISSION);
+  // por cada lado (eso serían 24 puntos entre los dos, no 12). Escala con
+  // cada pasajero (es un % real sobre SU tramo) — el coste fijo de Stripe,
+  // que no debería escalar así, se calcula aparte (ver abajo).
+  const pairCommission = tripShare * COMMISSION;
   const driverCommissionShare = pairCommission / 2;  // lo que aporta el conductor
   let commissionAmount = pairCommission / 2;         // lo que aporta el pasajero
 
+  // Coste real de Stripe: uno por cada pasajero que paga por separado, pero
+  // repartido a PARTES IGUALES entre todos los ocupantes (conductor
+  // incluido) — no por pares. driverStripeFeeShare ya viene dividida entre
+  // los pasajeros actuales, para que sumada a lo largo de todos dé un único
+  // reparto igual (lo mismo que paga cualquier pasajero), no uno por cada
+  // pasajero que lleve.
+  const totalStripeFee = STRIPE_FEE_PER_PASSENGER * passengerCount;
+  const stripeFeeShare = totalStripeFee / factor;
+  const driverStripeFeeShare = stripeFeeShare / passengerCount;
+
   const basePrice = tripShare + detourCharge + extrasSurcharge;
-  // Suelo absoluto: si ni siquiera el mínimo de comisión basta para superar
-  // MIN_PASSENGER_PRICE (trayecto brevísimo), el extra que falta se suma a
-  // commissionAmount — sale del lado del pasajero, no del conductor, que
-  // sigue cobrando lo mismo de siempre por su parte real del trayecto —
+  // Suelo absoluto: si ni siquiera comisión + parte de Stripe bastan para
+  // superar MIN_PASSENGER_PRICE (trayecto brevísimo), el extra que falta se
+  // suma a commissionAmount — sale del lado del pasajero, no del conductor,
+  // que sigue cobrando lo mismo de siempre por su parte real del trayecto —
   // así passengerPrice y commissionAmount nunca se desajustan entre sí.
-  if (basePrice + commissionAmount < MIN_PASSENGER_PRICE) {
-    commissionAmount = MIN_PASSENGER_PRICE - basePrice;
+  const priceBeforeFloor = basePrice + commissionAmount + stripeFeeShare;
+  if (priceBeforeFloor < MIN_PASSENGER_PRICE) {
+    commissionAmount += MIN_PASSENGER_PRICE - priceBeforeFloor;
   }
-  const passengerPrice = basePrice + commissionAmount;
-  const driverIncome = basePrice - driverCommissionShare;
+  const passengerPrice = basePrice + commissionAmount + stripeFeeShare;
+  const driverIncome = basePrice - driverCommissionShare - driverStripeFeeShare;
 
   // Agregados "si todos los pasajeros fueran como este" — ningún sitio de
   // la app los usa para cobrar de verdad (cada pasajero tiene su propio
@@ -211,6 +255,9 @@ export function calculatePrice({
     driverTotalIncome: round2(driverTotalIncome),
     commissionAmount: round2(commissionAmount),
     totalCommission: round2(totalCommission),
+    stripeFeeShare: round2(stripeFeeShare),
+    driverStripeFeeShare: round2(driverStripeFeeShare),
+    totalStripeFee: round2(totalStripeFee),
     detourSurcharge: round2(detourSurcharge),
     extrasSurcharge: round2(extrasSurcharge),
     trafficMultiplier,

@@ -199,6 +199,9 @@ const Index = () => {
      *  saca de aquí tanto los totales de pasajeros/comisión como lo que el
      *  conductor se queda de verdad — no hace falta pasárselos aparte. */
     receiptLines: { id: string; name: string; receipt: PassengerReceipt }[];
+    /** Capturado aquí, no leído en vivo de trip.activeTripRole: para cuando
+     *  se muestra el modal, handleTripEnd ya lo ha puesto a null. */
+    viewerRole: "driver" | "passenger";
   } | null>(null);
 
   // ── Vehicles ────────────────────────────────────────────────────────────────
@@ -941,6 +944,7 @@ const Index = () => {
         targets: tripPassengerHistory.map((p) => ({ id: p.id, name: p.name, realUserId: p.realPassengerId })),
         totalSaved: totalTripCompensation,
         receiptLines: tripPassengerHistory.map((p) => ({ id: p.id, name: p.name, receipt: p.receipt })),
+        viewerRole: "driver",
       });
       // Captura el importe final real de cada pasajero (ya recalculado con
       // su ocupación real) de la retención que se creó al aceptarlo —
@@ -960,8 +964,17 @@ const Index = () => {
           toast({ title: `Viaje con ${p.name}: gratis`, duration: 2200 });
           continue;
         }
+        // VIMATCH se queda la comisión del 12% Y la parte (de ambos lados)
+        // del coste real de Stripe — Stripe descuenta su comisión real de
+        // verdad de la cuenta de VIMATCH, no de lo que se transfiere al
+        // conductor, así que si no se incluye aquí, VIMATCH la pagaría de
+        // su bolsillo sin haberla cobrado.
         const applicationFeeAmountCents = Math.round(
-          (p.receipt.commissionAmount + p.receipt.driverCommissionShare) * 100,
+          (p.receipt.commissionAmount +
+            p.receipt.driverCommissionShare +
+            p.receipt.stripeFeeShare +
+            p.receipt.driverStripeFeeShare) *
+            100,
         );
         supabase.functions
           .invoke('stripe-capture-trip', { body: { tripPassengerId, amountCents, applicationFeeAmountCents } })
@@ -1004,6 +1017,11 @@ const Index = () => {
           .then(() => {}, () => {});
       }
     } else if (trip.activeTripRole === "passenger" && driverSim.currentDriver) {
+      // Tu propio ticket — solo existe en un emparejamiento real (el
+      // conductor lo escribe en tu fila al confirmar tu bajada, ver
+      // lastPassengerReceiptRef más arriba); un viaje simulado no tiene
+      // ninguna fila real que lo traiga, así que se omite sin más.
+      const ownReceipt = lastPassengerReceiptRef.current;
       setLastTripSummary({
         tripInfo,
         tripId: trip.activeTripId,
@@ -1013,8 +1031,10 @@ const Index = () => {
         // valoración fallará sola (RLS), sin pasar nada raro.
         targets: [{ id: driverSim.currentDriver.id, name: driverSim.currentDriver.name, realUserId: driverSim.currentDriver.id }],
         totalSaved: 0,
-        receiptLines: [],
+        receiptLines: ownReceipt ? [{ id: "self", name: "Tu viaje", receipt: ownReceipt }] : [],
+        viewerRole: "passenger",
       });
+      lastPassengerReceiptRef.current = null;
     } else {
       setLastTripSummary(null);
     }
@@ -1127,18 +1147,18 @@ const Index = () => {
 
   const confirmPickupForPassenger = useCallback(
     (passengerId: string, name: string) => {
-      // Igual que la bajada: se marca "pendiente" un momento corto (aquí no
-      // hay espera real que simular, es solo un cortafuegos anti-doble-toque)
-      // y se avisa con un toast — antes esto era totalmente silencioso, así
-      // que no había manera de saber si el primer toque había funcionado.
+      // Misma espera que la bajada (handleStopButtonConfirm) — antes la
+      // recogida se confirmaba al instante con un toast de 700ms, sin
+      // esperar a nada, así que no hacía "lo mismo" que la bajada antes de
+      // seguir el viaje.
       setPendingStopKeys((prev) => new Set(prev).add(passengerId));
-      toast({ title: `Recogiendo a ${name}`, duration: 1200 });
+      toast({ title: `Recogiendo a ${name}...`, description: "Esperando su confirmación", duration: 1800 });
 
       const tripId = trip.activeTripId;
-      multiTrip.confirmPickup([passengerId]);
-      if (tripId) {
-        const tracked = multiTrip.passengers.find((p) => p.passenger.id === passengerId);
-        if (tracked) {
+      const tracked = multiTrip.passengers.find((p) => p.passenger.id === passengerId);
+      window.setTimeout(() => {
+        multiTrip.confirmPickup([passengerId]);
+        if (tripId && tracked) {
           supabase
             .from("trip_passengers")
             .update({ status: "in_car", picked_up_at: new Date().toISOString() })
@@ -1148,14 +1168,13 @@ const Index = () => {
             .eq("status", "waiting_pickup")
             .then(() => {}, () => {});
         }
-      }
-      window.setTimeout(() => {
         setPendingStopKeys((prev) => {
           const next = new Set(prev);
           next.delete(passengerId);
           return next;
         });
-      }, 700);
+        toast({ title: `${name} confirmó la recogida`, duration: 1800 });
+      }, 2200);
     },
     [multiTrip, trip.activeTripId, toast],
   );
@@ -1190,7 +1209,10 @@ const Index = () => {
         if (tripId && tracked) {
           supabase
             .from("trip_passengers")
-            .update({ status: "dropped_off", dropped_off_at: new Date().toISOString() })
+            // El desglose completo (receipt) se guarda aquí, en el mismo
+            // momento en que se fija el precio final — así el pasajero
+            // puede ver su propio ticket al terminar, no solo el total.
+            .update({ status: "dropped_off", dropped_off_at: new Date().toISOString(), receipt: tracked.passenger.receipt })
             .eq("trip_id", tripId)
             .eq("destination_lat", tracked.passenger.destination.lat)
             .eq("destination_lng", tracked.passenger.destination.lng)
@@ -1698,6 +1720,11 @@ const Index = () => {
   // coche (ver recomputeCompensation en useMultiPassengerTrip) y lo
   // escribe en tu propia fila — esto es lo que te lo trae aquí sin que
   // tengas que volver a emparejar ni recargar nada.
+  //
+  // El desglose completo (receipt) llega por el mismo canal — se guarda
+  // aquí para poder enseñar tu propio ticket al terminar el viaje
+  // (handleTripEndWithSummary), no solo el total.
+  const lastPassengerReceiptRef = useRef<PassengerReceipt | null>(null);
   useEffect(() => {
     if (!showDriverOnMap || !matchedRequestId) return;
     const channel = supabase
@@ -1706,8 +1733,9 @@ const Index = () => {
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'trip_passengers', filter: `id=eq.${matchedRequestId}` },
         (payload) => {
-          const row = payload.new as { price: number | null };
+          const row = payload.new as { price: number | null; receipt: PassengerReceipt | null };
           if (row.price != null) driverSim.updateRealDriverPrice(row.price);
+          if (row.receipt) lastPassengerReceiptRef.current = row.receipt;
         },
       )
       .subscribe();
@@ -2565,6 +2593,7 @@ const Index = () => {
         tripInfo={lastTripSummary?.tripInfo ?? ""}
         totalSaved={lastTripSummary?.totalSaved}
         receiptLines={lastTripSummary?.receiptLines ?? []}
+        viewerRole={lastTripSummary?.viewerRole ?? "driver"}
         onSubmitAppRating={async (rating, review) => {
           const { data: userData } = await supabase.auth.getUser();
           const userId = userData?.user?.id;

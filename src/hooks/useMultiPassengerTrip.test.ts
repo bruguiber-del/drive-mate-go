@@ -2,14 +2,18 @@ import { describe, it, expect } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useMultiPassengerTrip } from "./useMultiPassengerTrip";
 import type { SimulatedPassenger } from "./usePassengerSimulation";
-import { COMMISSION, MIN_PAIR_COMMISSION } from "@/lib/priceCalculator";
+import { COMMISSION, STRIPE_FEE_PER_PASSENGER } from "@/lib/priceCalculator";
 
 // compensation (= driverIncome) es tripShare ya descontada la mitad de la
-// comisión que paga el conductor por este pasajero. Por debajo de
-// MIN_PAIR_COMMISSION manda el mínimo, no el 12% exacto — los trayectos
-// cortos de estas pruebas caen en ese caso.
+// comisión (12% exacto, sin suelo) que paga el conductor por este pasajero,
+// y su parte del coste de Stripe (repartido a partes iguales entre todos
+// los ocupantes, no por pares).
 function driverCommissionShareFor(tripShare: number): number {
-  return Math.max(tripShare * COMMISSION, MIN_PAIR_COMMISSION) / 2;
+  return (tripShare * COMMISSION) / 2;
+}
+function driverStripeFeeShareFor(passengerCount: number): number {
+  const stripeFeeShare = (STRIPE_FEE_PER_PASSENGER * passengerCount) / (passengerCount + 1);
+  return stripeFeeShare / passengerCount;
 }
 
 function makePassenger(id: string, overrides: Partial<SimulatedPassenger> = {}): SimulatedPassenger {
@@ -39,6 +43,8 @@ function makePassenger(id: string, overrides: Partial<SimulatedPassenger> = {}):
       extrasSurcharge: 0,
       commissionAmount: 0.24,
       driverCommissionShare: 0.1,
+      stripeFeeShare: 0.3,
+      driverStripeFeeShare: 0.3,
     },
     ...overrides,
   };
@@ -112,7 +118,7 @@ describe("useMultiPassengerTrip", () => {
     // Solo: factor = 1 pasajero + 1 conductor = 2
     const soloTripShare = (10 * 0.26) / 2;
     expect(result.current.passengers[0].passenger.compensation).toBeCloseTo(
-      soloTripShare - driverCommissionShareFor(soloTripShare),
+      soloTripShare - driverCommissionShareFor(soloTripShare) - driverStripeFeeShareFor(1),
       2,
     );
 
@@ -120,7 +126,10 @@ describe("useMultiPassengerTrip", () => {
     // Ahora van 2 pasajeros: factor = 2 + 1 = 3 — p1 se recalcula, no se queda con el precio de cuando iba solo.
     const sharedTripShare = (10 * 0.26) / 3;
     const p1 = result.current.passengers.find((p) => p.passenger.id === "p1")!.passenger;
-    expect(p1.compensation).toBeCloseTo(sharedTripShare - driverCommissionShareFor(sharedTripShare), 2);
+    expect(p1.compensation).toBeCloseTo(
+      sharedTripShare - driverCommissionShareFor(sharedTripShare) - driverStripeFeeShareFor(2),
+      2,
+    );
   });
 
   it("recalculates the remaining passengers' price after a dropoff frees a seat", () => {
@@ -134,7 +143,10 @@ describe("useMultiPassengerTrip", () => {
     // Con menos gente compartiendo, a p1 le toca pagar/cobrar una porción mayor.
     expect(afterDropoff).toBeGreaterThan(beforeDropoff);
     const soloTripShare = (10 * 0.26) / 2;
-    expect(afterDropoff).toBeCloseTo(soloTripShare - driverCommissionShareFor(soloTripShare), 2);
+    expect(afterDropoff).toBeCloseTo(
+      soloTripShare - driverCommissionShareFor(soloTripShare) - driverStripeFeeShareFor(1),
+      2,
+    );
   });
 
   it("gives a friend the recommended (no-commission) price by default", () => {
@@ -147,6 +159,8 @@ describe("useMultiPassengerTrip", () => {
     expect(friend.receipt.passengerPrice).toBeCloseTo(recommended, 2);
     expect(friend.receipt.commissionAmount).toBe(0);
     expect(friend.receipt.driverCommissionShare).toBe(0);
+    expect(friend.receipt.stripeFeeShare).toBe(0);
+    expect(friend.receipt.driverStripeFeeShare).toBe(0);
     expect(result.current.recommendedFriendTotal).toBeCloseTo(recommended, 2);
   });
 
@@ -184,7 +198,10 @@ describe("useMultiPassengerTrip", () => {
     const stranger = result.current.passengers.find((p) => p.passenger.id === "desconocido")!.passenger;
     // 2 ocupantes + el conductor = factor 3, no 2 — el amigo cuenta como ocupante.
     const sharedTripShare = (10 * 0.26) / 3;
-    expect(stranger.compensation).toBeCloseTo(sharedTripShare - driverCommissionShareFor(sharedTripShare), 2);
+    expect(stranger.compensation).toBeCloseTo(
+      sharedTripShare - driverCommissionShareFor(sharedTripShare) - driverStripeFeeShareFor(2),
+      2,
+    );
     // El desconocido sigue pagando comisión normal, el amigo no la afecta.
     expect(stranger.receipt.commissionAmount).toBeGreaterThan(0);
   });

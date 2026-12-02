@@ -158,6 +158,8 @@ export function useIncomingRealRequests({
           extrasSurcharge: pricing.extrasSurcharge,
           commissionAmount: pricing.commissionAmount,
           driverCommissionShare: pricing.driverCommissionShare,
+          stripeFeeShare: pricing.stripeFeeShare,
+          driverStripeFeeShare: pricing.driverStripeFeeShare,
         },
         realRequestId: row.id,
         realPassengerId: row.passenger_id,
