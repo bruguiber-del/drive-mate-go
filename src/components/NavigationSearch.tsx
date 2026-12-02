@@ -14,7 +14,7 @@ import { haversineKm } from '@/lib/geo';
 import { overlayTop } from '@/lib/overlayLayout';
 import type { TravelMode } from '@/hooks/useRouting';
 import type { SavedPlace } from '@/hooks/useSavedPlaces';
-import { getSavedPlaceIcon } from '@/lib/savedPlaceIcons';
+import { SavedPlaceIcon } from '@/lib/savedPlaceIcons';
 
 interface NavigationSearchProps {
   isOpen: boolean;
@@ -800,7 +800,6 @@ const NavigationSearch = ({
                 {orderedSavedPlaces.length > 0 && (
                   <div className="flex gap-2 mb-4 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     {orderedSavedPlaces.map((p) => {
-                      const Icon = getSavedPlaceIcon(p);
                       return (
                         <button
                           key={p.id}
@@ -808,7 +807,7 @@ const NavigationSearch = ({
                           onClick={() => handleSavedPlaceClick(p)}
                           className="shrink-0 flex items-center gap-1.5 pl-2 pr-3 py-2 rounded-full bg-muted hover:bg-muted/70 transition-colors text-sm font-medium text-foreground"
                         >
-                          <Icon className="w-4 h-4 text-primary shrink-0" />
+                          <SavedPlaceIcon place={p} className="w-4 h-4 text-primary shrink-0" />
                           {p.label}
                         </button>
                       );

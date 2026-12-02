@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { useToast } from '@/components/ui/use-toast';
 import { MAPBOX_TOKEN } from '@/lib/mapboxConfig';
 import type { useSavedPlaces, SavedPlace, SavedPlaceKind } from '@/hooks/useSavedPlaces';
-import { SAVED_PLACE_ICON_OPTIONS, getSavedPlaceIcon } from '@/lib/savedPlaceIcons';
+import { SavedPlaceIcon } from '@/lib/savedPlaceIcons';
 import PlacePicker, { type PickedPlace } from '@/components/PlacePicker';
 
 // mapbox-gl es una librería enorme — igual que MapView en Index.tsx, se
@@ -54,6 +54,7 @@ const SavedPlaceRow = ({
   onMoveUp,
   onMoveDown,
   onRemove,
+  onEdit,
 }: {
   place: SavedPlace;
   isFirst: boolean;
@@ -67,9 +68,9 @@ const SavedPlaceRow = ({
   onMoveUp: () => void;
   onMoveDown: () => void;
   onRemove: (id: string) => void;
+  onEdit: (place: SavedPlace) => void;
 }) => {
   const dragControls = useDragControls();
-  const Icon = getSavedPlaceIcon(p);
   return (
     <Reorder.Item
       value={p}
@@ -110,12 +111,18 @@ const SavedPlaceRow = ({
         </button>
       </div>
       <div className="w-9 h-9 rounded-full bg-primary/15 flex items-center justify-center shrink-0">
-        <Icon className="w-4 h-4 text-primary" />
+        <SavedPlaceIcon place={p} className="w-4 h-4 text-primary" />
       </div>
-      <div className="min-w-0 flex-1">
+      <button
+        type="button"
+        data-vaul-no-drag
+        onClick={() => onEdit(p)}
+        aria-label={`Editar ${p.label}`}
+        className="min-w-0 flex-1 text-left"
+      >
         <p className="text-sm font-semibold text-foreground truncate">{p.label}</p>
         <p className="text-xs text-muted-foreground truncate">{p.name}</p>
-      </div>
+      </button>
       <Button
         variant="ghost"
         size="icon-sm"
@@ -132,9 +139,10 @@ const SavedPlaceRow = ({
 const SavedPlacesSheet = ({ isOpen, onClose, currentLocation, places, initialKind }: SavedPlacesSheetProps) => {
   const { toast } = useToast();
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [kind, setKind] = useState<SavedPlaceKind>('home');
   const [otherLabel, setOtherLabel] = useState('');
-  const [otherIcon, setOtherIcon] = useState(SAVED_PLACE_ICON_OPTIONS[0].id);
+  const [otherIcon, setOtherIcon] = useState('');
   const [place, setPlace] = useState<PickedPlace | null>(null);
   const [saving, setSaving] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -158,8 +166,10 @@ const SavedPlacesSheet = ({ isOpen, onClose, currentLocation, places, initialKin
     if (highlightTimerRef.current != null) window.clearTimeout(highlightTimerRef.current);
   }, []);
 
-  const hasHome = places.places.some((p) => p.kind === 'home');
-  const hasWork = places.places.some((p) => p.kind === 'work');
+  // Al editar un sitio, no cuenta contra sí mismo — si no, "Casa" saldría
+  // deshabilitada al editar la propia Casa.
+  const hasHome = places.places.some((p) => p.kind === 'home' && p.id !== editingId);
+  const hasWork = places.places.some((p) => p.kind === 'work' && p.id !== editingId);
 
   useEffect(() => {
     if (isOpen && initialKind) {
@@ -169,15 +179,26 @@ const SavedPlacesSheet = ({ isOpen, onClose, currentLocation, places, initialKin
   }, [isOpen, initialKind]);
 
   const resetForm = () => {
+    setEditingId(null);
     setKind(hasHome ? (hasWork ? 'other' : 'work') : 'home');
     setOtherLabel('');
-    setOtherIcon(SAVED_PLACE_ICON_OPTIONS[0].id);
+    setOtherIcon('');
     setPlace(null);
     setShowForm(false);
   };
 
   const openForm = () => {
+    setEditingId(null);
     setKind(hasHome ? (hasWork ? 'other' : 'work') : 'home');
+    setShowForm(true);
+  };
+
+  const openEditForm = (p: SavedPlace) => {
+    setEditingId(p.id);
+    setKind(p.kind);
+    setOtherLabel(p.kind === 'other' ? p.label : '');
+    setOtherIcon(p.icon ?? '');
+    setPlace({ name: p.name, lat: p.lat, lng: p.lng });
     setShowForm(true);
   };
 
@@ -209,20 +230,26 @@ const SavedPlacesSheet = ({ isOpen, onClose, currentLocation, places, initialKin
     if (!place) return;
     if (kind === 'other' && !otherLabel.trim()) return;
     setSaving(true);
+    const payload = {
+      kind,
+      label: kind === 'other' ? otherLabel.trim() : KIND_LABEL[kind],
+      icon: kind === 'other' ? (otherIcon.trim() || null) : null,
+      name: place.name,
+      lat: place.lat,
+      lng: place.lng,
+    };
     try {
-      await places.addPlace({
-        kind,
-        label: kind === 'other' ? otherLabel.trim() : KIND_LABEL[kind],
-        icon: kind === 'other' ? otherIcon : null,
-        name: place.name,
-        lat: place.lat,
-        lng: place.lng,
-      });
-      toast({ title: 'Sitio guardado', duration: 1800 });
+      if (editingId) {
+        await places.updatePlace(editingId, payload);
+        toast({ title: 'Sitio actualizado', duration: 1800 });
+      } else {
+        await places.addPlace(payload);
+        toast({ title: 'Sitio guardado', duration: 1800 });
+      }
       resetForm();
     } catch (err) {
       toast({
-        title: 'No se pudo guardar',
+        title: editingId ? 'No se pudo actualizar' : 'No se pudo guardar',
         description: err instanceof Error ? err.message : 'Inténtalo de nuevo',
         duration: 4000,
       });
@@ -265,6 +292,7 @@ const SavedPlacesSheet = ({ isOpen, onClose, currentLocation, places, initialKin
                       onMoveUp={() => movePlace(i, -1)}
                       onMoveDown={() => movePlace(i, 1)}
                       onRemove={places.removePlace}
+                      onEdit={openEditForm}
                     />
                   ))}
                 </Reorder.Group>
@@ -301,22 +329,17 @@ const SavedPlacesSheet = ({ isOpen, onClose, currentLocation, places, initialKin
                         placeholder="Nombre (p. ej. Gimnasio)"
                         className="w-full px-3 py-2 bg-muted rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                       />
-                      <div className="grid grid-cols-6 gap-2">
-                        {SAVED_PLACE_ICON_OPTIONS.map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            aria-label={opt.label}
-                            onClick={() => setOtherIcon(opt.id)}
-                            className={cn(
-                              'aspect-square rounded-lg border flex items-center justify-center transition-colors',
-                              otherIcon === opt.id ? 'border-primary bg-primary/10' : 'border-border',
-                            )}
-                          >
-                            <opt.icon className={cn('w-4 h-4', otherIcon === opt.id ? 'text-primary' : 'text-muted-foreground')} />
-                          </button>
-                        ))}
-                      </div>
+                      {/* Cualquier emoji del teclado del propio móvil (el
+                          icono de globo/emoji de siempre), no una lista
+                          fija de seis — basta con tocar y escribirlo. */}
+                      <input
+                        type="text"
+                        value={otherIcon}
+                        onChange={(e) => setOtherIcon(e.target.value)}
+                        placeholder="🏷️"
+                        maxLength={8}
+                        className="w-16 h-12 mx-auto block text-2xl text-center bg-muted rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                      />
                     </>
                   )}
 
@@ -369,7 +392,7 @@ const SavedPlacesSheet = ({ isOpen, onClose, currentLocation, places, initialKin
                       disabled={saving || !place || (kind === 'other' && !otherLabel.trim())}
                       onClick={handleSave}
                     >
-                      {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Guardar'}
+                      {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : editingId ? 'Guardar cambios' : 'Guardar'}
                     </Button>
                   </div>
                 </div>

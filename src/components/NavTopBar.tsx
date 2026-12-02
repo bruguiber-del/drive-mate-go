@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import SearchBar from "@/components/SearchBar";
 import type { TravelMode } from "@/hooks/useRouting";
 import type { SavedPlace, SavedPlaceKind } from "@/hooks/useSavedPlaces";
-import { getSavedPlaceIcon } from "@/lib/savedPlaceIcons";
+import { SavedPlaceIcon } from "@/lib/savedPlaceIcons";
 import { VOICE_LEVEL_LABELS, type VoiceGuidanceLevel, type VoiceSettings } from "@/hooks/useVoiceSettings";
 
 const VOICE_LEVELS: VoiceGuidanceLevel[] = ['normal', 'quiet', 'alerts_only', 'off'];
@@ -38,7 +38,6 @@ const SavedPlaceChip = ({
   const pressTimerRef = useRef<number | null>(null);
   const startRef = useRef<{ x: number; y: number } | null>(null);
   const longPressedRef = useRef(false);
-  const Icon = getSavedPlaceIcon(place);
 
   const clearPressTimer = () => {
     if (pressTimerRef.current != null) {
@@ -77,7 +76,7 @@ const SavedPlaceChip = ({
       }}
       className="shrink-0 flex items-center gap-1.5 pl-2 pr-3 py-1.5 rounded-full glass text-xs font-medium text-foreground select-none"
     >
-      <Icon className="w-3.5 h-3.5 text-primary shrink-0" />
+      <SavedPlaceIcon place={place} className="w-3.5 h-3.5 text-primary shrink-0" />
       {place.label}
     </button>
   );
@@ -199,14 +198,16 @@ const NavTopBar = ({
           tocarlo — un solo toque para ir directo, visible nada más entrar
           a la app, a petición explícita del usuario. Casa y Trabajo salen
           SIEMPRE, aunque no se hayan guardado todavía (en gris, invitando
-          a configurarlos con un toque) — no hacía falta guardar nada
-          primero para que aparecieran. Solo antes de navegar, igual que
+          a configurarlos con un toque) — pero solo mientras no haya
+          ningún sitio guardado de verdad: en cuanto exista uno (aunque
+          sea "otro", no Casa ni Trabajo), esta fila deja de insistir con
+          la invitación de lo que falta. Solo antes de navegar, igual que
           el propio buscador. */}
       {!isNavigating && (
         <div className="pointer-events-auto flex gap-2 mt-2 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {/* Casa/Trabajo sin guardar todavía: invitan a configurarlos, fijos
               delante — no hay nada real que reordenar hasta que existan. */}
-          {!homePlace && (
+          {!homePlace && savedPlaces.length === 0 && (
             <button
               type="button"
               onClick={() => onAddSavedPlaceKind('home')}
@@ -216,7 +217,7 @@ const NavTopBar = ({
               Casa
             </button>
           )}
-          {!workPlace && (
+          {!workPlace && savedPlaces.length === 0 && (
             <button
               type="button"
               onClick={() => onAddSavedPlaceKind('work')}

@@ -214,7 +214,7 @@ const DriverSettingsSheet = ({ isOpen, onClose, onSave, initialSettings, costPer
               Plazas disponibles
             </label>
             <div className="flex gap-1.5 bg-muted/50 rounded-lg p-1">
-              {[1, 2, 3, 4].map((num) => (
+              {[0, 1, 2, 3, 4].map((num) => (
                 <button
                   key={num}
                   onClick={() => setSeats(num)}
@@ -229,6 +229,13 @@ const DriverSettingsSheet = ({ isOpen, onClose, onSave, initialSettings, costPer
                 </button>
               ))}
             </div>
+            {seats === 0 && (
+              <p className="text-[10px] text-muted-foreground mt-1.5">
+                Con 0 plazas no te encuentran pasajeros desconocidos — para ir
+                solo con amigos (enlace de invitación o viaje en grupo), sin
+                avisos de gente que no conoces.
+              </p>
+            )}
           </div>
 
           {/* Max Detour - Compact. Por pasajero: lo que aporta CADA

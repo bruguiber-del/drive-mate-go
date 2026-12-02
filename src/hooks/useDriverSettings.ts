@@ -27,7 +27,7 @@ function loadSettings(): DriverSettings {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
     if (!raw || typeof raw !== "object") return DEFAULTS;
     return {
-      seats: Number.isInteger(raw.seats) && raw.seats >= 1 && raw.seats <= 4 ? raw.seats : DEFAULTS.seats,
+      seats: Number.isInteger(raw.seats) && raw.seats >= 0 && raw.seats <= 4 ? raw.seats : DEFAULTS.seats,
       maxDetour: Number.isInteger(raw.maxDetour) && raw.maxDetour >= 0 && raw.maxDetour <= 15 ? raw.maxDetour : DEFAULTS.maxDetour,
       acceptsPets: typeof raw.acceptsPets === "boolean" ? raw.acceptsPets : DEFAULTS.acceptsPets,
       hasChildSeat: typeof raw.hasChildSeat === "boolean" ? raw.hasChildSeat : DEFAULTS.hasChildSeat,

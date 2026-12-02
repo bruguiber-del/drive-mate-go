@@ -106,6 +106,18 @@ export function useSavedPlaces() {
     await reload();
   }, [reload]);
 
+  const updatePlace = useCallback(async (id: string, patch: Partial<Pick<SavedPlace, 'kind' | 'icon' | 'label' | 'name' | 'lat' | 'lng'>>) => {
+    setPlaces((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+    const { error } = await supabase.from('saved_places').update(patch).eq('id', id);
+    if (error) {
+      await reload();
+      if (error.code === '23505') {
+        throw new Error(patch.kind === 'home' ? 'Ya tienes una Casa guardada — bórrala primero para cambiarla.' : 'Ya tienes un Trabajo guardado — bórralo primero para cambiarlo.');
+      }
+      throw new Error(error.message || 'No se pudo actualizar el sitio');
+    }
+  }, [reload]);
+
   const removePlace = useCallback(async (id: string) => {
     setPlaces((prev) => prev.filter((p) => p.id !== id));
     const { error } = await supabase.from('saved_places').delete().eq('id', id);
@@ -150,5 +162,5 @@ export function useSavedPlaces() {
     if (error) await reload();
   }, [reload]);
 
-  return { places, isAuthenticated, loading, addPlace, removePlace, reorderPlaces };
+  return { places, isAuthenticated, loading, addPlace, updatePlace, removePlace, reorderPlaces };
 }
