@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { User, CheckCircle, AlertCircle, Star, Car, Users, X, Loader2, Trash2, ShieldAlert, Pencil, Check } from 'lucide-react';
+import { User, CheckCircle, AlertCircle, Star, Car, Users, X, Loader2, Trash2, ShieldAlert, Pencil, Check, Lock, Mail } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -84,6 +84,75 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
   const [showAdminReports, setShowAdminReports] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  // Cambiar correo/contraseña — aparte de "Datos personales" (eso es perfil,
+  // esto es la cuenta de acceso). Sin re-autenticación: Supabase ya exige
+  // sesión activa para updateUser, y es el mismo criterio que ya usa el
+  // resto de la app (nada pide la contraseña actual en ningún otro sitio).
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [draftEmail, setDraftEmail] = useState('');
+  const [savingEmail, setSavingEmail] = useState(false);
+  const [editingPassword, setEditingPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  const startEditingEmail = () => {
+    setDraftEmail(authEmail ?? '');
+    setEditingEmail(true);
+  };
+
+  const handleSaveEmail = async () => {
+    const email = draftEmail.trim();
+    if (!email || email === authEmail) {
+      setEditingEmail(false);
+      return;
+    }
+    setSavingEmail(true);
+    const { error } = await supabase.auth.updateUser({ email });
+    setSavingEmail(false);
+    if (error) {
+      toast({ title: 'No se pudo cambiar el correo', description: error.message, variant: 'destructive', duration: 3500 });
+      return;
+    }
+    // Supabase no cambia el correo al momento: manda un enlace de
+    // confirmación (al nuevo, y normalmente también al antiguo) y solo se
+    // aplica de verdad al confirmarlo — por eso authEmail no cambia aún.
+    toast({
+      title: 'Revisa tu correo',
+      description: `Te hemos mandado un enlace de confirmación a ${email}. Hasta que lo confirmes, sigues entrando con el correo actual.`,
+      duration: 5000,
+    });
+    setEditingEmail(false);
+  };
+
+  const startEditingPassword = () => {
+    setNewPassword('');
+    setConfirmPassword('');
+    setEditingPassword(true);
+  };
+
+  const handleSavePassword = async () => {
+    if (newPassword.length < 6) {
+      toast({ title: 'La contraseña es demasiado corta', description: 'Al menos 6 caracteres.', duration: 2500 });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast({ title: 'Las contraseñas no coinciden', duration: 2500 });
+      return;
+    }
+    setSavingPassword(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setSavingPassword(false);
+    if (error) {
+      toast({ title: 'No se pudo cambiar la contraseña', description: error.message, variant: 'destructive', duration: 3500 });
+      return;
+    }
+    toast({ title: 'Contraseña actualizada', duration: 2500 });
+    setNewPassword('');
+    setConfirmPassword('');
+    setEditingPassword(false);
+  };
 
   const handleDeleteAccount = async () => {
     setDeleting(true);
@@ -475,7 +544,86 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
               )}
             </div>
 
-            {/* Zona peligrosa */}
+            {/* Seguridad de la cuenta — correo y contraseña de acceso, aparte
+                de los datos del perfil de arriba. */}
+            <div className="space-y-3">
+              <h4 className="font-semibold text-foreground">Seguridad</h4>
+
+              {editingEmail ? (
+                <div className="glass rounded-xl p-4 space-y-2">
+                  <Label htmlFor="account-email">Nuevo correo</Label>
+                  <Input
+                    id="account-email"
+                    type="email"
+                    value={draftEmail}
+                    onChange={(e) => setDraftEmail(e.target.value)}
+                    placeholder="tu@correo.com"
+                  />
+                  <div className="flex gap-2 pt-1">
+                    <Button variant="ghost" className="flex-1" onClick={() => setEditingEmail(false)} disabled={savingEmail}>
+                      Cancelar
+                    </Button>
+                    <Button variant="driver" className="flex-1" onClick={handleSaveEmail} disabled={savingEmail || !draftEmail.trim()}>
+                      {savingEmail ? 'Guardando...' : 'Guardar'}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" onClick={startEditingEmail} className="w-full text-left glass rounded-xl p-4 flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                    <Mail className="w-5 h-5 text-primary" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <label className="text-sm text-muted-foreground">Correo de acceso</label>
+                    <p className="font-medium text-foreground truncate">{authEmail ?? 'Sin correo asociado'}</p>
+                  </div>
+                  <Pencil className="w-3.5 h-3.5 text-muted-foreground/50 shrink-0" />
+                </button>
+              )}
+
+              {editingPassword ? (
+                <div className="glass rounded-xl p-4 space-y-2">
+                  <Label htmlFor="account-new-password">Nueva contraseña</Label>
+                  <Input
+                    id="account-new-password"
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Al menos 6 caracteres"
+                    autoFocus
+                  />
+                  <Label htmlFor="account-confirm-password">Repite la contraseña</Label>
+                  <Input
+                    id="account-confirm-password"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Repite la contraseña"
+                  />
+                  <div className="flex gap-2 pt-1">
+                    <Button variant="ghost" className="flex-1" onClick={() => setEditingPassword(false)} disabled={savingPassword}>
+                      Cancelar
+                    </Button>
+                    <Button variant="driver" className="flex-1" onClick={handleSavePassword} disabled={savingPassword || !newPassword || !confirmPassword}>
+                      {savingPassword ? 'Guardando...' : 'Guardar'}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" onClick={startEditingPassword} className="w-full text-left glass rounded-xl p-4 flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                    <Lock className="w-5 h-5 text-primary" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <label className="text-sm text-muted-foreground">Contraseña</label>
+                    <p className="font-medium text-foreground">••••••••</p>
+                  </div>
+                  <Pencil className="w-3.5 h-3.5 text-muted-foreground/50 shrink-0" />
+                </button>
+              )}
+            </div>
+
+            {/* Zona peligrosa — siempre lo último del perfil. */}
             <div className="space-y-2 pt-2">
               <button
                 onClick={() => setShowDeleteConfirm(true)}
