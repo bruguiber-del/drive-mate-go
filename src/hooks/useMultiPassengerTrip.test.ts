@@ -150,11 +150,16 @@ describe("useMultiPassengerTrip", () => {
     expect(result.current.recommendedFriendTotal).toBeCloseTo(recommended, 2);
   });
 
-  it("lets the driver override the friend total, including free (0)", () => {
+  it("lets the driver override the friend total, including free (0), but never above the recommended estimate", () => {
     const { result } = renderHook(() => useMultiPassengerTrip({ seats: 3 }));
     act(() => result.current.acceptPassenger(makePassenger("amigo", { isFriend: true, tripDistanceKm: 10, detourKm: 0, costPerKm: 0.26 })));
+    const recommended = (10 * 0.26) / 2; // 1.3 — sin comisión, viaje en solitario con el amigo
+
+    // Pedir más de lo recomendado se recorta al máximo — "amistoso" es
+    // como mucho el coste real, nunca más.
     act(() => result.current.setFriendTotal(10));
-    expect(result.current.passengers[0].passenger.compensation).toBeCloseTo(10, 2);
+    expect(result.current.friendTotalOverride).toBeCloseTo(recommended, 2);
+    expect(result.current.passengers[0].passenger.compensation).toBeCloseTo(recommended, 2);
 
     act(() => result.current.setFriendTotal(0));
     expect(result.current.passengers[0].passenger.compensation).toBe(0);
@@ -165,9 +170,10 @@ describe("useMultiPassengerTrip", () => {
     const { result } = renderHook(() => useMultiPassengerTrip({ seats: 3 }));
     act(() => result.current.acceptPassenger(makePassenger("amigo1", { isFriend: true })));
     act(() => result.current.acceptPassenger(makePassenger("amigo2", { isFriend: true })));
-    act(() => result.current.setFriendTotal(10));
+    const recommended = result.current.recommendedFriendTotal;
+    act(() => result.current.setFriendTotal(recommended));
     for (const tracked of result.current.passengers) {
-      expect(tracked.passenger.compensation).toBeCloseTo(5, 2);
+      expect(tracked.passenger.compensation).toBeCloseTo(recommended / 2, 2);
     }
   });
 

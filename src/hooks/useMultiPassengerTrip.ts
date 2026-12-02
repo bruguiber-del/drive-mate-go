@@ -32,7 +32,7 @@ export interface TrackedPassenger {
 function recomputeCompensation(
   entries: Record<string, TrackedPassenger>,
   friendTotalOverride: number | null,
-): { entries: Record<string, TrackedPassenger>; recommendedFriendTotal: number } {
+): { entries: Record<string, TrackedPassenger>; recommendedFriendTotal: number; appliedFriendTotalOverride: number | null } {
   const passengerCount = Math.min(4, Math.max(1, Object.keys(entries).length)) as 1 | 2 | 3 | 4;
   const pricingById: Record<string, ReturnType<typeof calculatePrice>> = {};
   const friendIds: string[] = [];
@@ -52,7 +52,13 @@ function recomputeCompensation(
   }
 
   const recommendedFriendTotal = friendIds.reduce((sum, id) => sum + pricingById[id].basePrice, 0);
-  const effectiveFriendTotal = friendTotalOverride ?? recommendedFriendTotal;
+  // Nunca por encima de lo estimado (sin comisión) — "amistoso" es cobrar
+  // como mucho el coste real, nunca más; de 0 (gratis) a ese máximo, sin
+  // límite por abajo.
+  const appliedFriendTotalOverride = friendTotalOverride == null
+    ? null
+    : Math.min(Math.max(0, friendTotalOverride), recommendedFriendTotal);
+  const effectiveFriendTotal = appliedFriendTotalOverride ?? recommendedFriendTotal;
   const perFriendShare = friendIds.length > 0 ? effectiveFriendTotal / friendIds.length : 0;
 
   const next: Record<string, TrackedPassenger> = {};
@@ -78,7 +84,7 @@ function recomputeCompensation(
       },
     };
   }
-  return { entries: next, recommendedFriendTotal };
+  return { entries: next, recommendedFriendTotal, appliedFriendTotalOverride };
 }
 
 interface UseMultiPassengerTripOptions {
@@ -125,7 +131,10 @@ export function useMultiPassengerTrip({ seats }: UseMultiPassengerTripOptions) {
         const overrideToUse = friendTotalForThisAccept !== undefined ? friendTotalForThisAccept : friendTotalOverride;
         const result = recomputeCompensation(withNew, overrideToUse);
         setRecommendedFriendTotal(result.recommendedFriendTotal);
-        if (friendTotalForThisAccept !== undefined) setFriendTotalOverride(friendTotalForThisAccept);
+        // Se guarda el valor YA recortado (nunca por encima de lo
+        // estimado), para que lo que se vea en el popup coincida con lo
+        // que de verdad se va a cobrar.
+        if (friendTotalForThisAccept !== undefined) setFriendTotalOverride(result.appliedFriendTotalOverride);
         return result.entries;
       });
     },
@@ -135,10 +144,10 @@ export function useMultiPassengerTrip({ seats }: UseMultiPassengerTripOptions) {
   /** El conductor pone (o borra, con null) el total amistoso a repartir
    *  entre los amigos que lleve ahora mismo en el coche. */
   const setFriendTotal = useCallback((euros: number | null) => {
-    setFriendTotalOverride(euros);
     setTracked((prev) => {
       const result = recomputeCompensation(prev, euros);
       setRecommendedFriendTotal(result.recommendedFriendTotal);
+      setFriendTotalOverride(result.appliedFriendTotalOverride);
       return result.entries;
     });
   }, []);
@@ -198,6 +207,10 @@ export function useMultiPassengerTrip({ seats }: UseMultiPassengerTripOptions) {
         for (const id of passengerIds) delete next[id];
         const result = recomputeCompensation(next, friendTotalOverride);
         setRecommendedFriendTotal(result.recommendedFriendTotal);
+        // Si el grupo de amigos se queda más pequeño, lo estimado baja —
+        // si el total que había puesto el conductor ya no cabe dentro de
+        // eso, se recorta también aquí para que nunca se quede por encima.
+        setFriendTotalOverride(result.appliedFriendTotalOverride);
         return result.entries;
       });
     },

@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Menu, Volume2, VolumeX, X, Plus, Home, Briefcase } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import SearchBar from "@/components/SearchBar";
 import type { TravelMode } from "@/hooks/useRouting";
 import type { SavedPlace, SavedPlaceKind } from "@/hooks/useSavedPlaces";
@@ -9,6 +10,7 @@ import { SavedPlaceIcon } from "@/lib/savedPlaceIcons";
 import { VOICE_LEVEL_LABELS, type VoiceGuidanceLevel, type VoiceSettings } from "@/hooks/useVoiceSettings";
 
 const VOICE_LEVELS: VoiceGuidanceLevel[] = ['normal', 'quiet', 'alerts_only', 'off'];
+const NO_VOICE_OPTION = '__default__';
 
 const LONG_PRESS_MS = 400;
 const MOVE_CANCEL_PX = 10;
@@ -123,7 +125,41 @@ const NavTopBar = ({
   onAddSavedPlaceKind,
 }: NavTopBarProps) => {
   const [showVoiceMenu, setShowVoiceMenu] = useState(false);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const isMuted = voiceSettings.level === 'off';
+
+  // La lista de voces se carga de forma asíncrona en varios navegadores —
+  // sin este listener, al abrir este menú por primera vez el desplegable
+  // de voz aparecería vacío hasta recargar la página.
+  useEffect(() => {
+    if (!showVoiceMenu || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const loadVoices = () => {
+      const es = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith('es'));
+      setVoices(es);
+    };
+    loadVoices();
+    window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
+    return () => window.speechSynthesis.removeEventListener('voiceschanged', loadVoices);
+  }, [showVoiceMenu]);
+
+  const voiceOptions: ComboboxOption[] = [
+    { value: NO_VOICE_OPTION, label: 'La del sistema (predeterminada)' },
+    ...voices.map((v) => ({ value: v.name, label: v.name.replace(/\s*\(.*\)$/, '') })),
+  ];
+
+  const handleTestVoice = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const utter = new SpeechSynthesisUtterance('Así suena esta voz en VIMATCH.');
+    utter.lang = 'es-ES';
+    if (voiceSettings.voiceName) {
+      const voice = window.speechSynthesis.getVoices().find((v) => v.name === voiceSettings.voiceName);
+      if (voice) utter.voice = voice;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utter);
+    } catch { /* noop */ }
+  };
   const homePlace = savedPlaces.find((p) => p.kind === 'home') ?? null;
   const workPlace = savedPlaces.find((p) => p.kind === 'work') ?? null;
   // Casa, Trabajo y el resto, todos en una sola fila reordenable — ya no
@@ -263,21 +299,36 @@ const NavTopBar = ({
                   <X className="w-5 h-5 text-muted-foreground" />
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3 mb-4">
                 {VOICE_LEVELS.map((level) => (
                   <Button
                     key={level}
                     type="button"
                     variant={voiceSettings.level === level ? 'default' : 'outline'}
-                    onClick={() => {
-                      onVoiceSettingsChange((prev) => ({ ...prev, level }));
-                      setShowVoiceMenu(false);
-                    }}
+                    onClick={() => onVoiceSettingsChange((prev) => ({ ...prev, level }))}
                   >
                     {VOICE_LEVEL_LABELS[level]}
                   </Button>
                 ))}
               </div>
+
+              {voiceSettings.level !== 'off' && (
+                <div className="flex items-center gap-2">
+                  <div className="flex-1">
+                    <Combobox
+                      options={voiceOptions}
+                      value={voiceSettings.voiceName ?? NO_VOICE_OPTION}
+                      onChange={(value) => onVoiceSettingsChange((prev) => ({ ...prev, voiceName: value === NO_VOICE_OPTION ? null : value }))}
+                      placeholder="Voz"
+                      searchPlaceholder="Buscar voz..."
+                      emptyText="No se encontraron voces en español."
+                    />
+                  </div>
+                  <Button type="button" size="sm" variant="outline" onClick={handleTestVoice}>
+                    Probar
+                  </Button>
+                </div>
+              )}
             </motion.div>
           </motion.div>
         )}

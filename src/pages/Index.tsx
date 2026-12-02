@@ -2502,12 +2502,7 @@ const Index = () => {
         onLogout={handleLogout}
       />
 
-      <ProfileSection
-        isOpen={modals.showProfile}
-        onClose={modals.closeProfile}
-        voiceSettings={voiceSettings}
-        onVoiceSettingsChange={setVoiceSettings}
-      />
+      <ProfileSection isOpen={modals.showProfile} onClose={modals.closeProfile} />
       <TripHistory isOpen={modals.showHistory} onClose={modals.closeHistory} />
       <WalletSection isOpen={modals.showWallet} onClose={modals.closeWallet} />
       <HelpSection isOpen={modals.showHelp} onClose={modals.closeHelp} />

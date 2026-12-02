@@ -96,12 +96,17 @@ const MatchPopup = ({ isOpen, onAccept, onReject, matchData, onFriendTotalChange
                   type="number"
                   inputMode="decimal"
                   min={0}
+                  max={data.recommendedFriendTotal}
                   step={0.5}
                   value={friendInput}
                   onChange={(e) => {
-                    setFriendInput(e.target.value);
                     const parsed = Number.parseFloat(e.target.value);
-                    onFriendTotalChange?.(Number.isFinite(parsed) && parsed >= 0 ? parsed : 0);
+                    // Nunca por encima de lo estimado — "amistoso" es como
+                    // mucho el coste real, nunca más.
+                    const max = data.recommendedFriendTotal ?? Infinity;
+                    const clamped = Number.isFinite(parsed) ? Math.min(Math.max(parsed, 0), max) : 0;
+                    setFriendInput(clamped === parsed ? e.target.value : clamped.toFixed(2));
+                    onFriendTotalChange?.(clamped);
                   }}
                   className="min-w-0 flex-1 px-2 py-1 rounded-lg bg-muted text-sm font-bold text-foreground text-right"
                 />
