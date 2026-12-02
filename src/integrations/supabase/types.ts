@@ -23,6 +23,7 @@ export type Database = {
           trip_id: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -61,6 +62,7 @@ export type Database = {
           speed: number | null
           trip_id: string
         }
+        ComputedFields: never
         Insert: {
           accuracy?: number | null
           created_at?: string
@@ -93,6 +95,7 @@ export type Database = {
           joined_at: string
           trip_id: string
         }
+        ComputedFields: never
         Insert: {
           driver_id: string
           group_id: string
@@ -139,6 +142,7 @@ export type Database = {
           id: string
           status: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -181,6 +185,7 @@ export type Database = {
           suspension_reason: string | null
           terms_accepted_at: string | null
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           average_rating?: number
@@ -226,6 +231,7 @@ export type Database = {
           p256dh: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth: string
           created_at?: string
@@ -254,6 +260,7 @@ export type Database = {
           stars: number
           trip_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -298,6 +305,7 @@ export type Database = {
           origin_name: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -342,6 +350,7 @@ export type Database = {
           status: string
           trip_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description: string
@@ -386,6 +395,7 @@ export type Database = {
           length_km: number | null
           lng: number
         }
+        ComputedFields: never
         Insert: {
           confirmations?: number
           created_at?: string
@@ -423,6 +433,7 @@ export type Database = {
           position: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           icon?: string | null
@@ -456,6 +467,7 @@ export type Database = {
           display_name: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           connected_at?: string
@@ -486,6 +498,7 @@ export type Database = {
           message: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           context?: string | null
           created_at?: string
@@ -522,6 +535,7 @@ export type Database = {
           stripe_payment_intent_id: string | null
           trip_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           destination_lat?: number | null
@@ -598,6 +612,7 @@ export type Database = {
           spotify_jam_link: string | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
           created_at?: string
@@ -670,6 +685,7 @@ export type Database = {
           verification_status: string
           year: number
         }
+        ComputedFields: never
         Insert: {
           brand: string
           category: string
@@ -714,6 +730,7 @@ export type Database = {
           user_id: string
           vehicle_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
