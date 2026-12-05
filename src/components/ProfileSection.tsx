@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { User, Star, Car, Users, X, Loader2, Pencil, Check, Camera, AlertCircle } from 'lucide-react';
+import { User, Star, Car, Users, X, Loader2, Pencil, Check, Camera, Images, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useProfile } from '@/hooks/useProfile';
 import { useToast } from '@/components/ui/use-toast';
 import { Combobox } from '@/components/ui/combobox';
 import { COUNTRY_CALLING_CODES } from '@/lib/countryCallingCodes';
 import { SPANISH_CITIES } from '@/lib/spanishCities';
 import {
-  pickAvatarPhoto,
+  takeAvatarPhoto,
+  pickAvatarPhotoFromLibrary,
   uploadAvatarPhoto,
   deleteAvatarPhoto,
   verifyAvatarPhoto,
@@ -70,11 +72,15 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
   // Index.tsx), para que quien comparte viaje contigo pueda reconocerte.
   // La IA (verifyAvatarPhoto) comprueba que de verdad sale una cara, sola
   // y de frente — si no, se borra lo subido y no se guarda como perfil.
-  const handleUploadAvatar = async () => {
+  // Dos acciones separadas (cámara / galería) en vez de un único selector
+  // nativo combinado: así sabemos siempre de cuál de las dos vino la
+  // foto, que hace falta para revertir el espejo solo en la de cámara.
+  const [avatarMenuOpen, setAvatarMenuOpen] = useState(false);
+
+  const processAvatarFile = async (photo: File | null) => {
+    if (!photo) return;
     setUploadingAvatar(true);
     try {
-      const photo = await pickAvatarPhoto();
-      if (!photo) return;
       const { url, path } = await uploadAvatarPhoto(photo);
       const verdict = await verifyAvatarPhoto(path);
       if (!verdict.approved) {
@@ -90,6 +96,22 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
       toast({ title: 'No se pudo subir la foto', description: err instanceof Error ? err.message : 'Inténtalo de nuevo', duration: 4000 });
     } finally {
       setUploadingAvatar(false);
+    }
+  };
+
+  const handleTakePhoto = async () => {
+    try {
+      await processAvatarFile(await takeAvatarPhoto());
+    } catch (err) {
+      toast({ title: 'No se pudo subir la foto', description: err instanceof Error ? err.message : 'Inténtalo de nuevo', duration: 4000 });
+    }
+  };
+
+  const handlePickFromLibrary = async () => {
+    try {
+      await processAvatarFile(await pickAvatarPhotoFromLibrary());
+    } catch (err) {
+      toast({ title: 'No se pudo subir la foto', description: err instanceof Error ? err.message : 'Inténtalo de nuevo', duration: 4000 });
     }
   };
 
@@ -250,26 +272,37 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
             {/* Avatar & Name */}
             <div className="flex flex-col items-center">
               <div className="relative">
-                <button
-                  type="button"
-                  onClick={handleUploadAvatar}
-                  disabled={uploadingAvatar}
-                  className="relative w-24 h-24 rounded-full overflow-hidden bg-gradient-to-br from-primary to-secondary flex items-center justify-center group"
-                  aria-label={profile?.avatarUrl ? 'Cambiar foto de perfil' : 'Subir foto de perfil (obligatoria)'}
-                >
-                  {profile?.avatarUrl ? (
-                    <img src={profile.avatarUrl} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    <span className="text-3xl font-bold text-primary-foreground">{initials}</span>
-                  )}
-                  <div className="absolute inset-0 bg-background/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                    {uploadingAvatar ? (
-                      <Loader2 className="w-6 h-6 animate-spin text-foreground" />
-                    ) : (
-                      <Camera className="w-6 h-6 text-foreground" />
-                    )}
-                  </div>
-                </button>
+                <DropdownMenu open={avatarMenuOpen} onOpenChange={setAvatarMenuOpen}>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      disabled={uploadingAvatar}
+                      className="relative w-24 h-24 rounded-full overflow-hidden bg-gradient-to-br from-primary to-secondary flex items-center justify-center group"
+                      aria-label={profile?.avatarUrl ? 'Cambiar foto de perfil' : 'Subir foto de perfil (obligatoria)'}
+                    >
+                      {profile?.avatarUrl ? (
+                        <img src={profile.avatarUrl} alt="" className="w-full h-full object-cover" />
+                      ) : (
+                        <span className="text-3xl font-bold text-primary-foreground">{initials}</span>
+                      )}
+                      <div className="absolute inset-0 bg-background/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                        {uploadingAvatar ? (
+                          <Loader2 className="w-6 h-6 animate-spin text-foreground" />
+                        ) : (
+                          <Camera className="w-6 h-6 text-foreground" />
+                        )}
+                      </div>
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="center">
+                    <DropdownMenuItem onClick={handleTakePhoto}>
+                      <Camera className="w-4 h-4 mr-2" /> Hacer una foto
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={handlePickFromLibrary}>
+                      <Images className="w-4 h-4 mr-2" /> Elegir de la galería
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 {profile?.avatarUrl && (
                   <button
                     type="button"
@@ -286,7 +319,7 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
                 <>
                   <button
                     type="button"
-                    onClick={handleUploadAvatar}
+                    onClick={() => setAvatarMenuOpen(true)}
                     disabled={uploadingAvatar}
                     className="mt-2 flex items-center gap-1.5 text-xs font-medium text-warning"
                   >

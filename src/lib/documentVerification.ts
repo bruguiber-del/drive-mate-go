@@ -1,4 +1,4 @@
-import { Camera, CameraResultType, CameraSource } from "@capacitor/camera";
+import { Camera, CameraDirection, CameraResultType, CameraSource, type Photo } from "@capacitor/camera";
 import { supabase } from "@/integrations/supabase/client";
 
 export type DocumentKind = "driver_license" | "vehicle";
@@ -40,22 +40,14 @@ export function pickPhoto(): Promise<File | null> {
   return pickPhotoWithCapture("environment");
 }
 
-/** Para la foto de perfil: deja elegir también de la galería, no solo hacer
- *  una nueva con la cámara, y usa el plugin NATIVO de cámara en vez de un
- *  <input type=file> — ese selector web, al hacer la foto con la cámara
- *  delantera (como es casi siempre un selfie de perfil), la guardaba en
- *  espejo de verdad en el archivo final (no solo en la vista previa, que
- *  siempre sale en espejo en cualquier cámara — eso es normal). El plugin
- *  nativo usa la cámara real del sistema, igual que la app Fotos, y no
- *  tiene ese fallo. */
-export async function pickAvatarPhoto(): Promise<File | null> {
-  // El <input type=file> de antes abría el selector de fotos del propio
-  // sistema (fuera de la app), así que iOS nunca pedía permiso para ello.
-  // El plugin nativo sí accede de verdad a la cámara/galería DESDE la app,
-  // así que iOS exige permiso explícito — se pide aquí mismo, antes de
-  // intentar abrir nada, para que salga el aviso nativo de iOS la primera
-  // vez (y para poder avisar con un mensaje claro si ya estaba denegado
-  // de antes, en vez de quedarse callado).
+// El <input type=file> de antes abría el selector de fotos del propio
+// sistema (fuera de la app), así que iOS nunca pedía permiso para ello.
+// El plugin nativo sí accede de verdad a la cámara/galería DESDE la app,
+// así que iOS exige permiso explícito — se pide aquí mismo, antes de
+// intentar abrir nada, para que salga el aviso nativo de iOS la primera
+// vez (y para poder avisar con un mensaje claro si ya estaba denegado
+// de antes, en vez de quedarse callado).
+async function ensureAvatarCameraPermissions(): Promise<void> {
   try {
     const perm = await Camera.requestPermissions({ permissions: ["camera", "photos"] });
     if (perm.camera === "denied" && perm.photos === "denied") {
@@ -67,36 +59,88 @@ export async function pickAvatarPhoto(): Promise<File | null> {
     // ejemplo), seguimos e intentamos getPhoto igualmente — ese dará su
     // propio error más abajo si de verdad no funciona.
   }
+}
 
-  let photo;
+async function photoToFile(photo: Photo, opts: { unmirror: boolean }): Promise<File | null> {
+  if (!photo.webPath) return null;
+  const blob = await fetch(photo.webPath).then((r) => r.blob());
+  const ext = photo.format === "jpg" ? "jpeg" : photo.format || "jpeg";
+  const file = new File([blob], `avatar.${ext}`, { type: `image/${ext}` });
+  if (!opts.unmirror) return file;
+
+  // La cámara frontal se captura en espejo (como un espejo de verdad) y
+  // el propio plugin nativo no la revierte al guardarla — a diferencia de
+  // la app Fotos del sistema, que sí la deja "normal". Se revierte aquí
+  // con un lienzo volteado horizontalmente antes de seguir.
+  try {
+    const bitmap = await createImageBitmap(file);
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return file;
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(bitmap, 0, 0);
+      const blob2 = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, `image/${ext}`));
+      return blob2 ? new File([blob2], `avatar.${ext}`, { type: `image/${ext}` }) : file;
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return file;
+  }
+}
+
+function isCancelError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return /cancel/i.test(message);
+}
+
+/** Hace una foto nueva con la cámara frontal — lo normal para una foto de
+ *  perfil. Usa el plugin NATIVO de cámara en vez de un <input type=file>:
+ *  ese selector web guardaba la foto en espejo de verdad en el archivo
+ *  final al usar la cámara delantera (no solo en la vista previa, que
+ *  siempre sale en espejo en cualquier cámara — eso es normal). */
+export async function takeAvatarPhoto(): Promise<File | null> {
+  await ensureAvatarCameraPermissions();
+  let photo: Photo;
   try {
     photo = await Camera.getPhoto({
       quality: 85,
       resultType: CameraResultType.Uri,
-      source: CameraSource.Prompt,
+      source: CameraSource.Camera,
+      direction: CameraDirection.Front,
       correctOrientation: true,
-      promptLabelHeader: "Foto de perfil",
       promptLabelCancel: "Cancelar",
-      promptLabelPhoto: "Elegir de la galería",
-      promptLabelPicture: "Hacer una foto",
     });
   } catch (err) {
-    // Cancelar (o cerrar el selector sin elegir nada) también llega aquí
-    // como un "error" — eso no es un fallo real, solo que no se eligió
-    // foto. Cualquier otro mensaje (permiso denegado, plugin no
-    // disponible...) sí se informa, para no quedarse sin saber por qué no
-    // pasó nada al tocar la foto.
+    if (isCancelError(err)) return null;
     const message = err instanceof Error ? err.message : String(err);
-    if (/cancel/i.test(message)) return null;
-    // El motivo real (denegado, no disponible, etc.) se incluye tal cual
-    // da el plugin — un mensaje siempre igual no deja saber cuál de los
-    // varios motivos posibles es el que está pasando de verdad.
-    throw new Error(`No se pudo abrir la cámara ni la galería: ${message}`);
+    throw new Error(`No se pudo abrir la cámara: ${message}`);
   }
-  if (!photo.webPath) return null;
-  const blob = await fetch(photo.webPath).then((r) => r.blob());
-  const ext = photo.format === "jpg" ? "jpeg" : photo.format || "jpeg";
-  return new File([blob], `avatar.${ext}`, { type: `image/${ext}` });
+  return photoToFile(photo, { unmirror: true });
+}
+
+/** Elige una foto ya existente de la galería — para quien ya tenga una
+ *  buena foto de antes y no quiera hacerse una nueva en el momento. */
+export async function pickAvatarPhotoFromLibrary(): Promise<File | null> {
+  await ensureAvatarCameraPermissions();
+  let photo: Photo;
+  try {
+    photo = await Camera.getPhoto({
+      quality: 85,
+      resultType: CameraResultType.Uri,
+      source: CameraSource.Photos,
+      correctOrientation: true,
+    });
+  } catch (err) {
+    if (isCancelError(err)) return null;
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(`No se pudo abrir la galería: ${message}`);
+  }
+  return photoToFile(photo, { unmirror: false });
 }
 
 const MAX_DIMENSION = 1600;
