@@ -88,7 +88,10 @@ export async function pickAvatarPhoto(): Promise<File | null> {
     // pasó nada al tocar la foto.
     const message = err instanceof Error ? err.message : String(err);
     if (/cancel/i.test(message)) return null;
-    throw new Error("No se pudo abrir la cámara ni la galería — revisa en Ajustes que VIMATCH tenga permiso.");
+    // El motivo real (denegado, no disponible, etc.) se incluye tal cual
+    // da el plugin — un mensaje siempre igual no deja saber cuál de los
+    // varios motivos posibles es el que está pasando de verdad.
+    throw new Error(`No se pudo abrir la cámara ni la galería: ${message}`);
   }
   if (!photo.webPath) return null;
   const blob = await fetch(photo.webPath).then((r) => r.blob());
