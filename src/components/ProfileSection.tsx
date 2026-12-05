@@ -11,7 +11,13 @@ import SpotifyConnectCard from '@/components/SpotifyConnectCard';
 import { Combobox } from '@/components/ui/combobox';
 import { COUNTRY_CALLING_CODES } from '@/lib/countryCallingCodes';
 import { SPANISH_CITIES } from '@/lib/spanishCities';
-import { pickPhoto, uploadAvatarPhoto } from '@/lib/documentVerification';
+import {
+  pickAvatarPhoto,
+  uploadAvatarPhoto,
+  deleteAvatarPhoto,
+  verifyAvatarPhoto,
+  applyLicensePhotoAsAvatar,
+} from '@/lib/documentVerification';
 
 const COUNTRY_OPTIONS = COUNTRY_CALLING_CODES.map((c) => ({ value: c.iso2, label: c.name }));
 const CITY_OPTIONS = SPANISH_CITIES.map((c) => ({ value: c, label: c }));
@@ -58,16 +64,25 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
   const [draftCustomCity, setDraftCustomCity] = useState('');
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [usingLicensePhoto, setUsingLicensePhoto] = useState(false);
 
   // Foto de perfil — obligatoria tanto para activar modo conductor como
   // modo pasajero (ver handleVehicleSelected/handlePassengerToggle en
   // Index.tsx), para que quien comparte viaje contigo pueda reconocerte.
+  // La IA (verifyAvatarPhoto) comprueba que de verdad sale una cara, sola
+  // y de frente — si no, se borra lo subido y no se guarda como perfil.
   const handleUploadAvatar = async () => {
-    const photo = await pickPhoto();
+    const photo = await pickAvatarPhoto();
     if (!photo) return;
     setUploadingAvatar(true);
     try {
-      const url = await uploadAvatarPhoto(photo);
+      const { url, path } = await uploadAvatarPhoto(photo);
+      const verdict = await verifyAvatarPhoto(path);
+      if (!verdict.approved) {
+        deleteAvatarPhoto(path).catch(() => {});
+        toast({ title: 'Foto no válida', description: verdict.reason, variant: 'destructive', duration: 5000 });
+        return;
+      }
       const ok = await updateProfile({ avatarUrl: url });
       if (!ok) {
         toast({ title: 'No se pudo guardar la foto', description: 'Inténtalo de nuevo en un momento.', variant: 'destructive', duration: 3500 });
@@ -76,6 +91,24 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
       toast({ title: 'No se pudo subir la foto', description: err instanceof Error ? err.message : 'Inténtalo de nuevo', duration: 4000 });
     } finally {
       setUploadingAvatar(false);
+    }
+  };
+
+  // Alternativa para quien no tenga (o no le deje subir) una buena foto de
+  // perfil: recorta SOLO la cara de su carnet de conducir ya verificado —
+  // nunca el documento entero, que lleva nombre/DNI y quedaría público.
+  const handleUseLicensePhoto = async () => {
+    setUsingLicensePhoto(true);
+    try {
+      const url = await applyLicensePhotoAsAvatar();
+      const ok = await updateProfile({ avatarUrl: url });
+      if (!ok) {
+        toast({ title: 'No se pudo guardar la foto', description: 'Inténtalo de nuevo en un momento.', variant: 'destructive', duration: 3500 });
+      }
+    } catch (err) {
+      toast({ title: 'No se pudo usar la foto del carnet', description: err instanceof Error ? err.message : 'Inténtalo de nuevo', duration: 5000 });
+    } finally {
+      setUsingLicensePhoto(false);
     }
   };
 
@@ -221,15 +254,26 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
                 </div>
               </button>
               {!profile?.avatarUrl && (
-                <button
-                  type="button"
-                  onClick={handleUploadAvatar}
-                  disabled={uploadingAvatar}
-                  className="mt-2 flex items-center gap-1.5 text-xs font-medium text-warning"
-                >
-                  <AlertCircle className="w-3.5 h-3.5" />
-                  Falta tu foto — obligatoria para conducir o viajar
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={handleUploadAvatar}
+                    disabled={uploadingAvatar}
+                    className="mt-2 flex items-center gap-1.5 text-xs font-medium text-warning"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5" />
+                    Falta tu foto — obligatoria para conducir o viajar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleUseLicensePhoto}
+                    disabled={usingLicensePhoto}
+                    className="mt-1 flex items-center gap-1.5 text-xs font-medium text-primary"
+                  >
+                    {usingLicensePhoto ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
+                    ¿No tienes una foto buena? Usa la de tu carnet de conducir
+                  </button>
+                </>
               )}
               <h3 className="mt-4 text-xl font-bold text-foreground">
                 {profile?.fullName || 'Sin nombre todavía'}

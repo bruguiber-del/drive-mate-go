@@ -9,13 +9,17 @@ const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic"];
  *  El <input> se mete en la página (oculto) antes de abrir el selector y se
  *  quita al terminar — suelto, sin meterlo en el DOM, el WebView nativo de
  *  la app a veces no entrega bien el evento de "ya elegiste la foto" (se
- *  queda como si no hubieras hecho nada, sin aviso ni error). */
-export function pickPhoto(): Promise<File | null> {
+ *  queda como si no hubieras hecho nada, sin aviso ni error).
+ *  `capture`: con "environment"/"user" fuerza la cámara directamente (así
+ *  venían el carnet y la matrícula); sin ponerlo, el selector deja elegir
+ *  también una foto que ya tengas en la galería (hace falta para la foto de
+ *  perfil, que mucha gente ya tiene hecha de antes). */
+function pickPhotoWithCapture(capture?: "environment" | "user"): Promise<File | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = "image/*";
-    input.setAttribute("capture", "environment");
+    if (capture) input.setAttribute("capture", capture);
     input.style.position = "fixed";
     input.style.top = "-1000px";
     input.style.opacity = "0";
@@ -29,6 +33,17 @@ export function pickPhoto(): Promise<File | null> {
     input.oncancel = () => finish(null);
     input.click();
   });
+}
+
+export function pickPhoto(): Promise<File | null> {
+  return pickPhotoWithCapture("environment");
+}
+
+/** Para la foto de perfil: deja elegir también de la galería, no solo hacer
+ *  una nueva con la cámara (a diferencia de pickPhoto, pensado para
+ *  documentos que casi siempre hay que fotografiar en el momento). */
+export function pickAvatarPhoto(): Promise<File | null> {
+  return pickPhotoWithCapture();
 }
 
 const MAX_DIMENSION = 1600;
@@ -45,7 +60,14 @@ const JPEG_QUALITY = 0.85;
  *  Si algo falla aquí (formato raro, sin soporte de canvas…), se sube la
  *  foto original tal cual en vez de bloquear la verificación entera. */
 async function toUploadableJpeg(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
+  // Sin "imageOrientation: from-image", createImageBitmap ignora la
+  // orientación EXIF de la foto (muy normal en selfies del móvil) y la
+  // dibuja tal cual venían los píxeles — por eso salía girada/en espejo.
+  // Si el motor no soporta esa opción (muy antiguo), cae a leerla sin más
+  // en vez de fallar y bloquear la subida entera.
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() =>
+    createImageBitmap(file),
+  );
   try {
     const scale = Math.min(1, MAX_DIMENSION / Math.max(bitmap.width, bitmap.height));
     const width = Math.round(bitmap.width * scale);
@@ -98,8 +120,9 @@ export async function submitDocumentForVerification(opts: {
 
 /** Sube la foto de perfil (estilo carnet, para que quien comparta viaje
  *  contigo pueda reconocerte) a un bucket PÚBLICO, a diferencia del resto
- *  de documentos — no pasa por verificación con IA, es solo una foto. */
-export async function uploadAvatarPhoto(file: File): Promise<string> {
+ *  de documentos. Devuelve también la ruta (no solo la URL pública) para
+ *  poder borrarla si luego verifyAvatarPhoto la rechaza. */
+export async function uploadAvatarPhoto(file: File): Promise<{ url: string; path: string }> {
   if (!ALLOWED_TYPES.includes(file.type)) {
     throw new Error("La foto debe ser JPG, PNG, WEBP o HEIC");
   }
@@ -115,5 +138,35 @@ export async function uploadAvatarPhoto(file: File): Promise<string> {
   if (uploadError) throw uploadError;
 
   const { data } = supabase.storage.from("avatars").getPublicUrl(path);
-  return data.publicUrl;
+  return { url: data.publicUrl, path };
+}
+
+/** Borra una foto de perfil ya subida — para limpiar la que acaba de
+ *  rechazar verifyAvatarPhoto, que si no se queda huérfana en el bucket. */
+export async function deleteAvatarPhoto(path: string): Promise<void> {
+  await supabase.storage.from("avatars").remove([path]);
+}
+
+/** La IA (detección de caras de Google Vision) comprueba que la foto de
+ *  perfil de verdad enseña una cara, de frente y sola — para que quien
+ *  comparta viaje contigo pueda reconocerte de verdad, no vale cualquier
+ *  imagen. `path` es la ruta YA subida al bucket "avatars" (uploadAvatarPhoto). */
+export async function verifyAvatarPhoto(path: string): Promise<{ approved: boolean; reason: string }> {
+  const { data, error } = await supabase.functions.invoke("verify-avatar-photo", { body: { path } });
+  if (error || !data) {
+    throw new Error((data as { reason?: string } | null)?.reason ?? error?.message ?? "No se pudo verificar la foto");
+  }
+  return data as { approved: boolean; reason: string };
+}
+
+/** Si no tienes una foto de perfil válida, recorta solo la cara de tu
+ *  carnet de conducir ya verificado (nunca el documento entero — tiene tu
+ *  nombre y DNI) y la usa como foto de perfil. */
+export async function applyLicensePhotoAsAvatar(): Promise<string> {
+  const { data, error } = await supabase.functions.invoke("license-photo-as-avatar", { body: {} });
+  const result = data as { url?: string; error?: string } | null;
+  if (error || !result?.url) {
+    throw new Error(result?.error ?? error?.message ?? "No se pudo usar la foto del carnet");
+  }
+  return result.url;
 }
