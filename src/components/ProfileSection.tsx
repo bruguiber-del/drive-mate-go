@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useProfile } from '@/hooks/useProfile';
 import { useToast } from '@/components/ui/use-toast';
-import SpotifyConnectCard from '@/components/SpotifyConnectCard';
 import { Combobox } from '@/components/ui/combobox';
 import { COUNTRY_CALLING_CODES } from '@/lib/countryCallingCodes';
 import { SPANISH_CITIES } from '@/lib/spanishCities';
@@ -337,8 +336,6 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
                 <p className="text-xs text-muted-foreground mt-1">Como pasajero</p>
               </div>
             </div>
-
-            <SpotifyConnectCard />
 
             {/* Personal Data — el teléfono se cambia desde Seguridad (junto
                 a su verificación por SMS y el carnet), no aquí, para no
