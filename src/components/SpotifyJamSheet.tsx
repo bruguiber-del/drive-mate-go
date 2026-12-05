@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Send, Loader2, Music } from 'lucide-react';
+import { X, Send, Loader2, Music, Share2, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
@@ -27,6 +27,48 @@ const SpotifyJamSheet = ({ isOpen, onClose, tripId }: SpotifyJamSheetProps) => {
   const [jamLink, setJamLink] = useSpotifyJamLink();
   const [saving, setSaving] = useState(false);
   const [switching, setSwitching] = useState(false);
+  // El enlace ya guardado para ESTE viaje — aparte de jamLink (lo que hay
+  // escrito en el campo para guardar/actualizar), para que un pasajero que
+  // abre Música vea el enlace que ya puso el conductor, no un campo vacío.
+  const [tripLink, setTripLink] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || !tripId) {
+      setTripLink(null);
+      return;
+    }
+    supabase
+      .from('trips')
+      .select('spotify_jam_link')
+      .eq('id', tripId)
+      .maybeSingle()
+      .then(({ data }) => setTripLink(data?.spotify_jam_link ?? null));
+  }, [isOpen, tripId]);
+
+  const currentLink = tripId ? tripLink : jamLink.trim() || null;
+
+  const handleCopyLink = async () => {
+    if (!currentLink) return;
+    try {
+      await navigator.clipboard.writeText(currentLink);
+      toast({ title: 'Enlace copiado', duration: 1500 });
+    } catch {
+      toast({ title: 'No se pudo copiar', duration: 2000 });
+    }
+  };
+
+  const handleShareLink = async () => {
+    if (!currentLink) return;
+    try {
+      if (navigator.share) {
+        await navigator.share({ text: currentLink, url: currentLink });
+        return;
+      }
+    } catch {
+      return; // el usuario canceló el share nativo — no es un fallo real
+    }
+    handleCopyLink();
+  };
 
   const handleConnect = async () => {
     const result = await connect();
@@ -91,6 +133,7 @@ const SpotifyJamSheet = ({ isOpen, onClose, tripId }: SpotifyJamSheetProps) => {
         ),
       );
 
+      setTripLink(link);
       toast({
         title: 'Enlace guardado',
         description: passengerIds.length > 0
@@ -145,6 +188,22 @@ const SpotifyJamSheet = ({ isOpen, onClose, tripId }: SpotifyJamSheetProps) => {
                     {switching ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Desconectar'}
                   </Button>
                 </div>
+                {currentLink && (
+                  <div className="glass rounded-xl p-3 mb-3">
+                    <p className="text-xs text-muted-foreground mb-1.5">Enlace del Jam de este viaje</p>
+                    <div className="flex items-center gap-2">
+                      <p className="flex-1 min-w-0 text-sm text-foreground truncate bg-muted rounded-lg px-3 py-2">
+                        {currentLink}
+                      </p>
+                      <Button type="button" variant="outline" size="icon" onClick={handleCopyLink} aria-label="Copiar enlace">
+                        <Copy className="w-4 h-4" />
+                      </Button>
+                      <Button type="button" variant="outline" size="icon" onClick={handleShareLink} aria-label="Compartir enlace">
+                        <Share2 className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 <p className="text-sm text-muted-foreground mb-3">
                   Crea un Jam en Spotify, copia su enlace de invitación (el botón de
                   compartir de Spotify) y pégalo aquí — puedes hacerlo en cualquier
