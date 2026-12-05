@@ -30,9 +30,9 @@ const VISION_URL = "https://vision.googleapis.com/v1/images:annotate";
 // muy ajustada (poco más que ojos/nariz/boca); sin margen, el recorte sale
 // pegado y raro como foto de perfil. Más margen arriba (pelo/frente) que a
 // los lados, y algo menos abajo (barbilla/cuello).
-const PAD_SIDES = 0.6;
-const PAD_TOP = 0.8;
-const PAD_BOTTOM = 0.5;
+const PAD_SIDES = 0.25;
+const PAD_TOP = 0.35;
+const PAD_BOTTOM = 0.2;
 
 type Vertex = { x?: number; y?: number };
 type FaceAnnotation = { boundingPoly?: { vertices?: Vertex[] } };
