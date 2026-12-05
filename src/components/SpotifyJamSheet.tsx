@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Send, Loader2 } from 'lucide-react';
+import { X, Send, Loader2, Music } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
@@ -23,14 +23,25 @@ interface SpotifyJamSheetProps {
  *  "Música" del menú lateral, así que vive aparte en vez de duplicarse. */
 const SpotifyJamSheet = ({ isOpen, onClose, tripId }: SpotifyJamSheetProps) => {
   const { toast } = useToast();
-  const { profile, connecting, connect } = useSpotifyConnection();
+  const { profile, connecting, connect, disconnect } = useSpotifyConnection();
   const [jamLink, setJamLink] = useSpotifyJamLink();
   const [saving, setSaving] = useState(false);
+  const [switching, setSwitching] = useState(false);
 
   const handleConnect = async () => {
     const result = await connect();
     if (!result.ok) {
       toast({ title: 'No se pudo conectar con Spotify', description: result.message, duration: 3000 });
+    }
+  };
+
+  const handleSwitchAccount = async () => {
+    setSwitching(true);
+    try {
+      await disconnect();
+      toast({ title: 'Spotify desconectado', description: 'Conecta la cuenta que quieras usar ahora.', duration: 2500 });
+    } finally {
+      setSwitching(false);
     }
   };
 
@@ -118,6 +129,22 @@ const SpotifyJamSheet = ({ isOpen, onClose, tripId }: SpotifyJamSheetProps) => {
             </div>
             {profile ? (
               <>
+                <div className="glass rounded-xl p-3 flex items-center gap-3 mb-3">
+                  <div className="w-9 h-9 rounded-lg bg-success/20 flex items-center justify-center shrink-0">
+                    {profile.avatarUrl ? (
+                      <img src={profile.avatarUrl} alt="" className="w-9 h-9 rounded-lg object-cover" />
+                    ) : (
+                      <Music className="w-4 h-4 text-success" />
+                    )}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">{profile.displayName}</p>
+                    <p className="text-xs text-muted-foreground">Cuenta de Spotify conectada</p>
+                  </div>
+                  <Button size="sm" variant="ghost" disabled={switching} onClick={handleSwitchAccount}>
+                    {switching ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Desconectar'}
+                  </Button>
+                </div>
                 <p className="text-sm text-muted-foreground mb-3">
                   Crea un Jam en Spotify, copia su enlace de invitación (el botón de
                   compartir de Spotify) y pégalo aquí — puedes hacerlo en cualquier
