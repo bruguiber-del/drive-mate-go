@@ -13,6 +13,7 @@
         "@capacitor/ios": "^8.6.2",
         "@capacitor/motion": "^8.0.1",
         "@capgo/capacitor-compass": "^8.1.26",
+        "@capgo/capacitor-speech-recognition": "^8.6.0",
         "@fontsource/outfit": "^5.2.8",
         "@hookform/resolvers": "^3.10.0",
         "@lovable.dev/cloud-auth-js": "^1.1.2",
@@ -137,6 +138,8 @@
     "@capacitor/motion": ["@capacitor/motion@8.0.1", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-kON6AwzCzMmyw6A76G0zLF/Q7xVPMC66HSfTSCgpMNwoQkRMMMEDHQbfFxZYLmCcS/4apy3lzG/HTvE5coAZiw=="],
 
     "@capgo/capacitor-compass": ["@capgo/capacitor-compass@8.1.26", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-MW8qA4hvA+Zw9fxUTzYmg/9PhwwNvvwdfiMR0UU45sjuLWaEDEm+J+wZamiB8Rm5/PpiOjEvKkCwh+uFljIJCA=="],
+
+    "@capgo/capacitor-speech-recognition": ["@capgo/capacitor-speech-recognition@8.6.0", "", { "peerDependencies": { "@capacitor/core": ">=8.0.0" } }, "sha512-A5MpeVv64rthUZhvy/UwR1Zc9iPBrko/lKViQLsDmxpk8iJ8aJs7rB1znCc2If1Z/awCPrQo9YnpE6DupOeUpQ=="],
 
     "@csstools/color-helpers": ["@csstools/color-helpers@6.1.1", "https://europe-west4-npm.pkg.dev/lovable-core-prod/sandbox-npm-cache/@csstools/color-helpers/-/color-helpers-6.1.1.tgz", {}, "sha512-gLNsunvwf3mCi5u5o46/Z/JcJMnhbHSaZ69rkgPzNM3J4s8hWwpPUQB6/tt0EDFyCiWzxANlx+2LJwpYj4zS1w=="],
 
