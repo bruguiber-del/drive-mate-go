@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useProfile } from '@/hooks/useProfile';
 import { useToast } from '@/components/ui/use-toast';
-import PushNotificationCard from '@/components/PushNotificationCard';
 import SpotifyConnectCard from '@/components/SpotifyConnectCard';
 import { Combobox } from '@/components/ui/combobox';
 import { COUNTRY_CALLING_CODES } from '@/lib/countryCallingCodes';
@@ -295,7 +294,6 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
               </div>
             </div>
 
-            <PushNotificationCard />
             <SpotifyConnectCard />
 
             {/* Personal Data — el teléfono se cambia desde Seguridad (junto

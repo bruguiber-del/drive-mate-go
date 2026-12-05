@@ -10,6 +10,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import IdentityVerification from '@/components/IdentityVerification';
 import AdminVerificationReview from '@/components/AdminVerificationReview';
+import PushNotificationCard from '@/components/PushNotificationCard';
 
 interface SecuritySectionProps {
   isOpen: boolean;
@@ -212,6 +213,10 @@ const SecuritySection = ({ isOpen, onClose }: SecuritySectionProps) => {
                 </button>
               )}
             </div>
+
+            {/* Notificaciones — antes vivía en Mi Perfil; encaja mejor aquí,
+                junto al resto de ajustes de cuenta/dispositivo. */}
+            <PushNotificationCard />
 
             {/* Verificación — señales reales, no fechas inventadas */}
             <div className="space-y-3">
