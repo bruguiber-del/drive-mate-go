@@ -49,6 +49,25 @@ export function pickPhoto(): Promise<File | null> {
  *  nativo usa la cámara real del sistema, igual que la app Fotos, y no
  *  tiene ese fallo. */
 export async function pickAvatarPhoto(): Promise<File | null> {
+  // El <input type=file> de antes abría el selector de fotos del propio
+  // sistema (fuera de la app), así que iOS nunca pedía permiso para ello.
+  // El plugin nativo sí accede de verdad a la cámara/galería DESDE la app,
+  // así que iOS exige permiso explícito — se pide aquí mismo, antes de
+  // intentar abrir nada, para que salga el aviso nativo de iOS la primera
+  // vez (y para poder avisar con un mensaje claro si ya estaba denegado
+  // de antes, en vez de quedarse callado).
+  try {
+    const perm = await Camera.requestPermissions({ permissions: ["camera", "photos"] });
+    if (perm.camera === "denied" && perm.photos === "denied") {
+      throw new Error("VIMATCH no tiene permiso para la cámara ni las fotos. Actívalo en Ajustes → VIMATCH → Fotos/Cámara.");
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("VIMATCH no tiene permiso")) throw err;
+    // Si falla el propio requestPermissions (plugin aún no enlazado, por
+    // ejemplo), seguimos e intentamos getPhoto igualmente — ese dará su
+    // propio error más abajo si de verdad no funciona.
+  }
+
   let photo;
   try {
     photo = await Camera.getPhoto({
