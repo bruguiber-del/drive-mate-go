@@ -112,15 +112,19 @@ const JPEG_QUALITY = 0.85;
  *  ni el carnet necesitan más resolución que esta para leerse bien.
  *  Si algo falla aquí (formato raro, sin soporte de canvas…), se sube la
  *  foto original tal cual en vez de bloquear la verificación entera. */
-async function toUploadableJpeg(file: File): Promise<Blob> {
+async function toUploadableJpeg(file: File, opts: { alreadyUpright?: boolean } = {}): Promise<Blob> {
   // Sin "imageOrientation: from-image", createImageBitmap ignora la
   // orientación EXIF de la foto (muy normal en selfies del móvil) y la
   // dibuja tal cual venían los píxeles — por eso salía girada/en espejo.
   // Si el motor no soporta esa opción (muy antiguo), cae a leerla sin más
   // en vez de fallar y bloquear la subida entera.
-  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() =>
-    createImageBitmap(file),
-  );
+  // La foto de perfil (pickAvatarPhoto) ya sale derecha de ahí —
+  // Camera.getPhoto con correctOrientation ya gira los píxeles de verdad —
+  // así que aplicar el EXIF aquí también la giraba una SEGUNDA vez
+  // (quedaba de lado): para esas, opts.alreadyUpright salta ese paso.
+  const bitmap = opts.alreadyUpright
+    ? await createImageBitmap(file)
+    : await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => createImageBitmap(file));
   try {
     const scale = Math.min(1, MAX_DIMENSION / Math.max(bitmap.width, bitmap.height));
     const width = Math.round(bitmap.width * scale);
@@ -183,7 +187,7 @@ export async function uploadAvatarPhoto(file: File): Promise<{ url: string; path
   const userId = userData.user?.id;
   if (!userId) throw new Error("Inicia sesión para subir tu foto");
 
-  const uploadBlob = await toUploadableJpeg(file).catch(() => file);
+  const uploadBlob = await toUploadableJpeg(file, { alreadyUpright: true }).catch(() => file);
   const path = `${userId}/${crypto.randomUUID()}.jpg`;
   const { error: uploadError } = await supabase.storage
     .from("avatars")
