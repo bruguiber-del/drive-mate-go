@@ -27,9 +27,9 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>VIMATCH usa tu ubicación para guiarte por la ruta y orientar el mapa hacia donde tienes que ir.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>VIMATCH necesita la cámara para hacer una foto de tu carnet, tu matrícula o el documento del coche.</string>
+	<string>VIMATCH necesita la cámara para hacer una foto de tu carnet, tu matrícula, el documento del coche o tu foto de perfil.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>VIMATCH necesita acceso a tus fotos para subir una foto de tu carnet, tu matrícula o el documento del coche.</string>
+	<string>VIMATCH necesita acceso a tus fotos para subir una foto de tu carnet, tu matrícula, el documento del coche o tu foto de perfil.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>VIMATCH necesita el micrófono para la búsqueda por voz de destinos.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

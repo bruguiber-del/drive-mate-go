@@ -1,3 +1,4 @@
+import { Camera, CameraResultType, CameraSource } from "@capacitor/camera";
 import { supabase } from "@/integrations/supabase/client";
 
 export type DocumentKind = "driver_license" | "vehicle";
@@ -40,10 +41,31 @@ export function pickPhoto(): Promise<File | null> {
 }
 
 /** Para la foto de perfil: deja elegir también de la galería, no solo hacer
- *  una nueva con la cámara (a diferencia de pickPhoto, pensado para
- *  documentos que casi siempre hay que fotografiar en el momento). */
-export function pickAvatarPhoto(): Promise<File | null> {
-  return pickPhotoWithCapture();
+ *  una nueva con la cámara, y usa el plugin NATIVO de cámara en vez de un
+ *  <input type=file> — ese selector web, al hacer la foto con la cámara
+ *  delantera (como es casi siempre un selfie de perfil), la guardaba en
+ *  espejo de verdad en el archivo final (no solo en la vista previa, que
+ *  siempre sale en espejo en cualquier cámara — eso es normal). El plugin
+ *  nativo usa la cámara real del sistema, igual que la app Fotos, y no
+ *  tiene ese fallo. */
+export async function pickAvatarPhoto(): Promise<File | null> {
+  try {
+    const photo = await Camera.getPhoto({
+      quality: 85,
+      resultType: CameraResultType.Uri,
+      source: CameraSource.Prompt,
+      correctOrientation: true,
+      promptLabelHeader: "Foto de perfil",
+      promptLabelPhoto: "Elegir de la galería",
+      promptLabelPicture: "Hacer una foto",
+    });
+    if (!photo.webPath) return null;
+    const blob = await fetch(photo.webPath).then((r) => r.blob());
+    const ext = photo.format === "jpg" ? "jpeg" : photo.format || "jpeg";
+    return new File([blob], `avatar.${ext}`, { type: `image/${ext}` });
+  } catch {
+    return null; // el usuario canceló o denegó el permiso
+  }
 }
 
 const MAX_DIMENSION = 1600;
