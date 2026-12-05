@@ -139,7 +139,7 @@ export function useProfile() {
   }, [loadCounts, loadLicenseApproved]);
 
   const updateProfile = useCallback(
-    async (fields: Partial<Pick<Profile, 'fullName' | 'phone' | 'city' | 'country'>>): Promise<boolean> => {
+    async (fields: Partial<Pick<Profile, 'fullName' | 'phone' | 'city' | 'country' | 'avatarUrl'>>): Promise<boolean> => {
       const userId = userIdRef.current;
       if (!userId) return false;
 
@@ -148,6 +148,7 @@ export function useProfile() {
       if (fields.phone !== undefined) patch.phone = fields.phone;
       if (fields.city !== undefined) patch.city = fields.city;
       if (fields.country !== undefined) patch.country = fields.country;
+      if (fields.avatarUrl !== undefined) patch.avatar_url = fields.avatarUrl;
 
       const { error } = await supabase.from('profiles').update(patch).eq('id', userId);
       if (error) return false;

@@ -95,3 +95,25 @@ export async function submitDocumentForVerification(opts: {
   if (error) throw error;
   return data as { status: DocumentVerdict; reason: string };
 }
+
+/** Sube la foto de perfil (estilo carnet, para que quien comparta viaje
+ *  contigo pueda reconocerte) a un bucket PÚBLICO, a diferencia del resto
+ *  de documentos — no pasa por verificación con IA, es solo una foto. */
+export async function uploadAvatarPhoto(file: File): Promise<string> {
+  if (!ALLOWED_TYPES.includes(file.type)) {
+    throw new Error("La foto debe ser JPG, PNG, WEBP o HEIC");
+  }
+  const { data: userData } = await supabase.auth.getUser();
+  const userId = userData.user?.id;
+  if (!userId) throw new Error("Inicia sesión para subir tu foto");
+
+  const uploadBlob = await toUploadableJpeg(file).catch(() => file);
+  const path = `${userId}/${crypto.randomUUID()}.jpg`;
+  const { error: uploadError } = await supabase.storage
+    .from("avatars")
+    .upload(path, uploadBlob, { contentType: "image/jpeg", upsert: false });
+  if (uploadError) throw uploadError;
+
+  const { data } = supabase.storage.from("avatars").getPublicUrl(path);
+  return data.publicUrl;
+}

@@ -32,17 +32,19 @@ interface SettingsMenuProps {
   onLogout: () => void;
 }
 
+// Sin "Mi perfil" — tocar la tarjeta de usuario de arriba (nombre/avatar)
+// ya lleva ahí mismo, así que una entrada aparte en esta lista era un
+// camino duplicado al mismo sitio.
 const menuItems = [
-  { id: 'profile', icon: User, label: 'Mi perfil', description: 'Datos personales y verificación', badge: null },
   { id: 'schedule', icon: CalendarClock, label: 'Programar viaje', description: 'Viajes habituales, como ir cada día al mismo sitio', badge: null },
+  { id: 'music', icon: Music, label: 'Música', description: 'Comparte un Jam de Spotify en el viaje', badge: null },
   { id: 'saved-places', icon: Home, label: 'Lugares guardados', description: 'Casa, trabajo y otros sitios de un solo toque', badge: null },
   { id: 'vehicles', icon: Car, label: 'Mis vehículos', description: 'Gestiona tus coches y su coste/km', badge: null },
   { id: 'join-trip', icon: Heart, label: 'Unirme a un viaje', description: 'Entra con el código de un amigo', badge: null },
-  { id: 'music', icon: Music, label: 'Música', description: 'Comparte un Jam de Spotify en el viaje', badge: null },
-  { id: 'history', icon: History, label: 'Historial', description: 'Viajes anteriores', badge: 'trips' },
   { id: 'wallet', icon: Wallet, label: 'Pagos', description: 'Tu tarjeta y tus cobros', badge: null },
-  { id: 'security', icon: Shield, label: 'Seguridad', description: 'SOS y denuncias', badge: null },
-  { id: 'help', icon: HelpCircle, label: 'Ayuda', description: 'Soporte y FAQ', badge: null },
+  { id: 'security', icon: Shield, label: 'Seguridad', description: 'Acceso a la cuenta, teléfono y carnet de conducir', badge: null },
+  { id: 'history', icon: History, label: 'Historial', description: 'Viajes anteriores', badge: 'trips' },
+  { id: 'help', icon: HelpCircle, label: 'Ayuda', description: 'Soporte, SOS y FAQ', badge: null },
 ];
 
 

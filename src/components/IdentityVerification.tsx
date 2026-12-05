@@ -17,8 +17,17 @@ const STATUS_TEXT: Record<string, string> = {
   needs_review: "En revisión manual",
 };
 
+interface IdentityVerificationProps {
+  phoneConfirmed: boolean;
+  /** Para que el teléfono recién verificado quede también en profiles.phone
+   *  (lo que ve el resto de la app) — se pasa desde fuera en vez de llamar
+   *  aquí a useProfile(), para no abrir una segunda suscripción de perfil
+   *  en paralelo a la que ya tiene quien monta este componente. */
+  onPhoneVerified?: (phone: string) => void;
+}
+
 /** Verificación del teléfono (SMS) y del carnet de conducir (foto + IA). */
-const IdentityVerification = ({ phoneConfirmed }: { phoneConfirmed: boolean }) => {
+const IdentityVerification = ({ phoneConfirmed, onPhoneVerified }: IdentityVerificationProps) => {
   const { toast } = useToast();
   const [phone, setPhone] = useState("");
   const [codeSent, setCodeSent] = useState(false);
@@ -76,6 +85,7 @@ const IdentityVerification = ({ phoneConfirmed }: { phoneConfirmed: boolean }) =
       return;
     }
     toast({ title: "Teléfono verificado", duration: 2500 });
+    onPhoneVerified?.(phone);
   };
 
   const uploadLicense = async () => {

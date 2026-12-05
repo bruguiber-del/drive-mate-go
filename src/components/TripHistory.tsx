@@ -1,7 +1,11 @@
+import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { X, MapPin, Clock, Star, Car, User, ArrowRight } from 'lucide-react';
+import { X, MapPin, Clock, Star, Car, User, Users, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { useUserTrips, formatTripDate, formatTripTime, type UserTrip } from '@/hooks/useUserTrips';
+
+type HistoryFilter = 'solo' | 'passenger' | 'driver';
 
 interface TripHistoryProps {
   isOpen: boolean;
@@ -30,7 +34,7 @@ const toDisplayTrip = (t: UserTrip): DisplayTrip => ({
   amount: t.price ?? 0,
 });
 
-const TripCard = ({ trip, index }: { trip: DisplayTrip; index: number }) => (
+const TripCard = ({ trip, index, showAmount = true }: { trip: DisplayTrip; index: number; showAmount?: boolean }) => (
   <motion.div
     initial={{ opacity: 0, y: 20 }}
     animate={{ opacity: 1, y: 0 }}
@@ -75,10 +79,14 @@ const TripCard = ({ trip, index }: { trip: DisplayTrip; index: number }) => (
             ))}
           </div>
 
-          {trip.type === 'driver' ? (
-            <span className="text-sm font-bold text-success">+€{trip.amount.toFixed(2)}</span>
-          ) : (
-            <span className="text-sm font-medium text-foreground">-€{trip.amount.toFixed(2)}</span>
+          {/* En solitario no hubo con quién repartir el coste — mostrar
+              "+€0.00" ahí no es un cobro real, solo ruido. */}
+          {showAmount && (
+            trip.type === 'driver' ? (
+              <span className="text-sm font-bold text-success">+€{trip.amount.toFixed(2)}</span>
+            ) : (
+              <span className="text-sm font-medium text-foreground">-€{trip.amount.toFixed(2)}</span>
+            )
           )}
         </div>
       </div>
@@ -86,22 +94,39 @@ const TripCard = ({ trip, index }: { trip: DisplayTrip; index: number }) => (
   </motion.div>
 );
 
-const TripSection = ({ title, trips }: { title: string; trips: DisplayTrip[] }) => {
-  if (trips.length === 0) return null;
+const TripSection = ({ title, trips, showAmount = true }: { title: string; trips: DisplayTrip[]; showAmount?: boolean }) => {
+  if (trips.length === 0) {
+    return (
+      <div className="glass rounded-xl p-6 text-center">
+        <MapPin className="w-6 h-6 text-muted-foreground mx-auto mb-2" />
+        <p className="text-sm text-muted-foreground">Todavía no tienes viajes aquí.</p>
+      </div>
+    );
+  }
   return (
     <div className="space-y-2">
       <h3 className="text-sm font-semibold text-muted-foreground px-1">{title}</h3>
       <div className="space-y-3">
         {trips.map((trip, index) => (
-          <TripCard key={trip.id} trip={trip} index={index} />
+          <TripCard key={trip.id} trip={trip} index={index} showAmount={showAmount} />
         ))}
       </div>
     </div>
   );
 };
 
+const FILTER_OPTIONS: { value: HistoryFilter; label: string; icon: typeof User }[] = [
+  { value: 'solo', label: 'En solitario', icon: Car },
+  { value: 'passenger', label: 'Pasajero', icon: User },
+  { value: 'driver', label: 'Conductor', icon: Users },
+];
+
 const TripHistory = ({ isOpen, onClose }: TripHistoryProps) => {
   const { trips: realTrips, isAuthenticated } = useUserTrips(isOpen);
+  // A petición del usuario: arriba se elige qué lista ver (no las tres
+  // mezcladas a la vez como antes) — "en solitario" nunca tiene con quién
+  // repartir el coste, así que ahí ni se muestra el €.
+  const [filter, setFilter] = useState<HistoryFilter>('passenger');
 
   // Antes, sin sesión iniciada, se mostraban 4 viajes de muestra y las
   // cifras fijas "79 viajes" / "234,50€" como si fueran tuyas — una
@@ -173,16 +198,38 @@ const TripHistory = ({ isOpen, onClose }: TripHistoryProps) => {
                   </div>
                 </div>
 
-                {totalTrips === 0 && (
+                {totalTrips === 0 ? (
                   <div className="glass rounded-xl p-6 text-center">
                     <MapPin className="w-6 h-6 text-muted-foreground mx-auto mb-2" />
                     <p className="text-sm text-muted-foreground">Todavía no tienes viajes registrados.</p>
                   </div>
-                )}
+                ) : (
+                  <>
+                    {/* Selector — como pasajero/conductor sí pagaste/cobraste
+                        algo; en solitario no, así que es su propia opción en
+                        vez de una sección más dentro de la misma lista. */}
+                    <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-muted">
+                      {FILTER_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => setFilter(opt.value)}
+                          className={cn(
+                            'flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-medium transition-colors',
+                            filter === opt.value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground',
+                          )}
+                        >
+                          <opt.icon className="w-3.5 h-3.5" />
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
 
-                <TripSection title="Como pasajero" trips={passengerTrips} />
-                <TripSection title="Como conductor · Compartiendo viaje" trips={sharedDriverTrips} />
-                <TripSection title="Como conductor · En solitario" trips={soloDriverTrips} />
+                    {filter === 'passenger' && <TripSection title="Como pasajero" trips={passengerTrips} />}
+                    {filter === 'driver' && <TripSection title="Como conductor · Compartiendo viaje" trips={sharedDriverTrips} />}
+                    {filter === 'solo' && <TripSection title="Como conductor · En solitario" trips={soloDriverTrips} showAmount={false} />}
+                  </>
+                )}
               </>
             )}
           </div>

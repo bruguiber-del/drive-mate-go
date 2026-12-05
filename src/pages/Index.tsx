@@ -1280,6 +1280,19 @@ const Index = () => {
   const handleDriverToggle = useCallback(async () => {
     if (!isDriverMode) {
       if (!(await requireAuthOrRedirect())) return;
+      // Sin foto de perfil no hay forma de que el pasajero confirme que
+      // quien le recoge es quien dice ser — obligatoria para los dos
+      // modos, no solo para activar como conductor.
+      if (!profile?.avatarUrl) {
+        toast({
+          title: "Falta tu foto de perfil",
+          description: "Súbela en Mi Perfil — hace falta para que puedan reconocerte.",
+          variant: "destructive",
+          duration: 3500,
+        });
+        modals.openProfile();
+        return;
+      }
       if (vehicles.vehicles.length === 0) {
         setVehicleSelectMode("manage");
         setShowVehicleManager(true);
@@ -1294,7 +1307,7 @@ const Index = () => {
       // Sin viaje de conductor ya no hay a qué grupo pertenecer.
       if (isGroupMode) handleLeaveGroup();
     }
-  }, [isDriverMode, vehicles.vehicles.length, trip, requireAuthOrRedirect, isGroupMode, handleLeaveGroup]);
+  }, [isDriverMode, vehicles.vehicles.length, trip, requireAuthOrRedirect, isGroupMode, handleLeaveGroup, profile, toast, modals]);
 
   const handleVehicleSelected = useCallback(async () => {
     setShowVehicleManager(false);
@@ -1519,6 +1532,18 @@ const Index = () => {
   const handlePassengerToggle = useCallback(async () => {
     if (!isPassengerMode) {
       if (!(await requireAuthOrRedirect())) return;
+      // Misma exigencia que en modo conductor: sin foto, el conductor que
+      // viene a recogerte no puede confirmar que eres tú.
+      if (!profile?.avatarUrl) {
+        toast({
+          title: "Falta tu foto de perfil",
+          description: "Súbela en Mi Perfil — hace falta para que puedan reconocerte.",
+          variant: "destructive",
+          duration: 3500,
+        });
+        modals.openProfile();
+        return;
+      }
       // Sin tarjeta guardada no hay forma de que el conductor cobre el
       // viaje — antes esto no se comprobaba nunca y se dejaba pedir un
       // viaje igualmente, así que al conductor le fallaba la retención.
@@ -1550,7 +1575,7 @@ const Index = () => {
       }
       return next;
     });
-  }, [isPassengerMode, requireAuthOrRedirect, toast, driverSim, modals, isGroupMode, handleLeaveGroup]);
+  }, [isPassengerMode, requireAuthOrRedirect, toast, driverSim, modals, isGroupMode, handleLeaveGroup, profile]);
 
   // ── Guardado de ajustes del pasajero (origen, para otra persona, programar) ─
   const handlePassengerSettingsSave = useCallback(
@@ -2547,10 +2572,9 @@ const Index = () => {
       <ProfileSection isOpen={modals.showProfile} onClose={modals.closeProfile} />
       <TripHistory isOpen={modals.showHistory} onClose={modals.closeHistory} />
       <WalletSection isOpen={modals.showWallet} onClose={modals.closeWallet} />
-      <HelpSection isOpen={modals.showHelp} onClose={modals.closeHelp} />
-      <SecuritySection
-        isOpen={modals.showSecurity}
-        onClose={modals.closeSecurity}
+      <HelpSection
+        isOpen={modals.showHelp}
+        onClose={modals.closeHelp}
         tripId={trip.activeTripId}
         otherParty={
           isDriverMode
@@ -2562,6 +2586,7 @@ const Index = () => {
               : []
         }
       />
+      <SecuritySection isOpen={modals.showSecurity} onClose={modals.closeSecurity} />
 
       <RatingModal
         isOpen={trip.showRating}

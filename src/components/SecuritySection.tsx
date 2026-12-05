@@ -1,81 +1,101 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { X, AlertTriangle, Phone, Loader2 } from 'lucide-react';
+import { X, Mail, Lock, Pencil, CheckCircle, AlertCircle, User, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { supabase } from '@/integrations/supabase/client';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
+import { useProfile } from '@/hooks/useProfile';
 import { useToast } from '@/components/ui/use-toast';
-
-type ReportKind = 'accidente' | 'conductor' | 'pasajero' | 'otro';
-
-const KIND_OPTIONS: { value: ReportKind; label: string }[] = [
-  { value: 'accidente', label: 'Accidente' },
-  { value: 'conductor', label: 'Mal comportamiento del conductor' },
-  { value: 'pasajero', label: 'Mal comportamiento de un pasajero' },
-  { value: 'otro', label: 'Otra cosa' },
-];
-
-const MIN_LENGTH = 10;
+import { supabase } from '@/integrations/supabase/client';
+import IdentityVerification from '@/components/IdentityVerification';
+import AdminVerificationReview from '@/components/AdminVerificationReview';
 
 interface SecuritySectionProps {
   isOpen: boolean;
   onClose: () => void;
-  /** Viaje activo ahora mismo, si lo hay — se adjunta a la denuncia. */
-  tripId?: string | null;
-  /** A quién podría estar señalando la denuncia (el conductor, si eres
-   *  pasajero; o los pasajeros a bordo, si eres conductor) — opcional,
-   *  "accidente" u "otro" no tienen por qué apuntar a nadie en concreto. */
-  otherParty?: { id: string; name: string }[];
 }
 
-/**
- * Apartado de seguridad, fuera del mapa — antes el botón de denuncia vivía
- * flotando sobre el mapa (ver el antiguo SosButton), mezclado con el resto
- * de controles de navegación; ahora tiene su propio sitio en el menú, con
- * la llamada de emergencia real (112) por delante de la denuncia.
- */
-const SecuritySection = ({ isOpen, onClose, tripId = null, otherParty = [] }: SecuritySectionProps) => {
-  const { toast } = useToast();
-  const [kind, setKind] = useState<ReportKind | null>(null);
-  const [reportedUserId, setReportedUserId] = useState('');
-  const [description, setDescription] = useState('');
-  const [sending, setSending] = useState(false);
+// Único dueño de la app por ahora — sin backend de roles todavía, así que
+// esto solo decide si se MUESTRA el botón; quien de verdad autoriza la
+// acción es profiles.is_admin, comprobado en el servidor en la edge
+// function de revisión.
+const ADMIN_EMAIL = 'bruguiber@gmail.com';
 
-  const resetForm = () => {
-    setKind(null);
-    setReportedUserId('');
-    setDescription('');
+/**
+ * Seguridad de la cuenta — antes este apartado tenía el SOS/denuncias (eso
+ * se movió a Ayuda, que ya tenía su propio aviso de emergencia); ahora es
+ * donde vive todo lo que protege el ACCESO a la cuenta y confirma quién
+ * eres de verdad: correo, contraseña, teléfono y carnet de conducir.
+ */
+const SecuritySection = ({ isOpen, onClose }: SecuritySectionProps) => {
+  const { toast } = useToast();
+  const { authEmail, emailConfirmed, phoneConfirmed, profile, isAuthenticated, loading, updateProfile } = useProfile();
+
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [draftEmail, setDraftEmail] = useState('');
+  const [savingEmail, setSavingEmail] = useState(false);
+  const [editingPassword, setEditingPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [showAdminReview, setShowAdminReview] = useState(false);
+
+  const startEditingEmail = () => {
+    setDraftEmail(authEmail ?? '');
+    setEditingEmail(true);
   };
 
-  const handleSubmit = async () => {
-    if (!kind || description.trim().length < MIN_LENGTH) return;
-    setSending(true);
-    try {
-      const { data, error } = await supabase.functions.invoke('submit-report', {
-        body: {
-          kind,
-          description: description.trim(),
-          tripId: tripId ?? undefined,
-          reportedUserId: reportedUserId || undefined,
-        },
-      });
-      if (error || !data?.ok) {
-        toast({
-          title: 'No se pudo enviar la denuncia',
-          description: (data as { error?: string } | null)?.error ?? error?.message ?? 'Inténtalo de nuevo en un momento.',
-          variant: 'destructive',
-          duration: 3500,
-        });
-        return;
-      }
-      toast({
-        title: 'Denuncia enviada',
-        description: 'Un admin la revisará lo antes posible.',
-        duration: 3000,
-      });
-      resetForm();
-    } finally {
-      setSending(false);
+  const handleSaveEmail = async () => {
+    const email = draftEmail.trim();
+    if (!email || email === authEmail) {
+      setEditingEmail(false);
+      return;
     }
+    setSavingEmail(true);
+    const { error } = await supabase.auth.updateUser({ email });
+    setSavingEmail(false);
+    if (error) {
+      toast({ title: 'No se pudo cambiar el correo', description: error.message, variant: 'destructive', duration: 3500 });
+      return;
+    }
+    // Supabase no cambia el correo al momento: manda un enlace de
+    // confirmación (al nuevo, y normalmente también al antiguo) y solo se
+    // aplica de verdad al confirmarlo — por eso authEmail no cambia aún.
+    toast({
+      title: 'Revisa tu correo',
+      description: `Te hemos mandado un enlace de confirmación a ${email}. Hasta que lo confirmes, sigues entrando con el correo actual.`,
+      duration: 5000,
+    });
+    setEditingEmail(false);
+  };
+
+  const startEditingPassword = () => {
+    setNewPassword('');
+    setConfirmPassword('');
+    setEditingPassword(true);
+  };
+
+  const handleSavePassword = async () => {
+    if (newPassword.length < 6) {
+      toast({ title: 'La contraseña es demasiado corta', description: 'Al menos 6 caracteres.', duration: 2500 });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast({ title: 'Las contraseñas no coinciden', duration: 2500 });
+      return;
+    }
+    setSavingPassword(true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    setSavingPassword(false);
+    if (error) {
+      toast({ title: 'No se pudo cambiar la contraseña', description: error.message, variant: 'destructive', duration: 3500 });
+      return;
+    }
+    toast({ title: 'Contraseña actualizada', duration: 2500 });
+    setNewPassword('');
+    setConfirmPassword('');
+    setEditingPassword(false);
   };
 
   if (!isOpen) return null;
@@ -105,98 +125,153 @@ const SecuritySection = ({ isOpen, onClose, tripId = null, otherParty = [] }: Se
             </Button>
           </div>
 
-          <div className="p-6 space-y-6">
-            {/* SOS real — llamada directa a emergencias, igual que el de
-                Ayuda, pero aquí es el primero que se ve. */}
-            <div className="glass rounded-xl p-4 flex items-center gap-3 border border-destructive/30">
-              <div className="w-10 h-10 rounded-lg bg-destructive/20 flex items-center justify-center">
-                <Phone className="w-5 h-5 text-destructive" />
-              </div>
-              <div className="flex-1">
-                <p className="font-medium text-foreground">¿Emergencia ahora mismo?</p>
-                <p className="text-sm text-muted-foreground">Llama directamente a servicios de emergencia</p>
-              </div>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => {
-                  window.location.href = 'tel:112';
-                }}
-              >
-                SOS · 112
-              </Button>
+          {loading ? (
+            <div className="flex items-center justify-center py-20">
+              <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
             </div>
-
-            {/* Denuncia — antes era un botón flotando sobre el mapa; ahora
-                vive aquí, en seguridad, fuera de los controles de
-                navegación. */}
+          ) : !isAuthenticated ? (
+            <div className="p-6 text-center text-sm text-muted-foreground mt-10">
+              Inicia sesión para gestionar la seguridad de tu cuenta.
+            </div>
+          ) : (
+          <div className="p-6 space-y-6">
+            {/* Acceso a la cuenta */}
             <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-destructive" />
-                <h3 className="font-semibold text-foreground">Denunciar</h3>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Esto avisa directamente a un admin, no es un mensaje al conductor/pasajero.
-              </p>
+              <h4 className="font-semibold text-foreground">Acceso a la cuenta</h4>
 
-              <div className="grid grid-cols-1 gap-2">
-                {KIND_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setKind(opt.value)}
-                    className={`text-left px-3 py-2.5 rounded-xl border text-sm transition-colors ${
-                      kind === opt.value
-                        ? 'border-destructive bg-destructive/10 text-foreground'
-                        : 'border-border text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
-              {kind && (kind === 'conductor' || kind === 'pasajero') && otherParty.length > 0 && (
-                <div className="space-y-1.5">
-                  <label className="text-xs text-muted-foreground">¿Sobre quién? (opcional)</label>
-                  <select
-                    value={reportedUserId}
-                    onChange={(e) => setReportedUserId(e.target.value)}
-                    className="w-full text-sm px-3 py-2 rounded-lg bg-muted text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                  >
-                    <option value="">Sin especificar</option>
-                    {otherParty.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
+              {editingEmail ? (
+                <div className="glass rounded-xl p-4 space-y-2">
+                  <Label htmlFor="account-email">Nuevo correo</Label>
+                  <Input
+                    id="account-email"
+                    type="email"
+                    value={draftEmail}
+                    onChange={(e) => setDraftEmail(e.target.value)}
+                    placeholder="tu@correo.com"
+                  />
+                  <div className="flex gap-2 pt-1">
+                    <Button variant="ghost" className="flex-1" onClick={() => setEditingEmail(false)} disabled={savingEmail}>
+                      Cancelar
+                    </Button>
+                    <Button variant="driver" className="flex-1" onClick={handleSaveEmail} disabled={savingEmail || !draftEmail.trim()}>
+                      {savingEmail ? 'Guardando...' : 'Guardar'}
+                    </Button>
+                  </div>
                 </div>
+              ) : (
+                <button type="button" onClick={startEditingEmail} className="w-full text-left glass rounded-xl p-4 flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                    <Mail className="w-5 h-5 text-primary" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <label className="text-sm text-muted-foreground">Correo de acceso</label>
+                    <p className="font-medium text-foreground truncate">{authEmail ?? 'Sin correo asociado'}</p>
+                  </div>
+                  <Pencil className="w-3.5 h-3.5 text-muted-foreground/50 shrink-0" />
+                </button>
               )}
 
-              <div className="space-y-1.5">
-                <label className="text-xs text-muted-foreground">Qué ha pasado (mín. 10 letras)</label>
-                <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  rows={3}
-                  placeholder="Describe lo ocurrido..."
-                  className="w-full text-sm px-3 py-2 rounded-lg bg-muted text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary resize-none"
-                />
+              {editingPassword ? (
+                <div className="glass rounded-xl p-4 space-y-2">
+                  <Label htmlFor="account-new-password">Nueva contraseña</Label>
+                  <Input
+                    id="account-new-password"
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Al menos 6 caracteres"
+                    autoFocus
+                  />
+                  <Label htmlFor="account-confirm-password">Repite la contraseña</Label>
+                  <Input
+                    id="account-confirm-password"
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Repite la contraseña"
+                  />
+                  <div className="flex gap-2 pt-1">
+                    <Button variant="ghost" className="flex-1" onClick={() => setEditingPassword(false)} disabled={savingPassword}>
+                      Cancelar
+                    </Button>
+                    <Button variant="driver" className="flex-1" onClick={handleSavePassword} disabled={savingPassword || !newPassword || !confirmPassword}>
+                      {savingPassword ? 'Guardando...' : 'Guardar'}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" onClick={startEditingPassword} className="w-full text-left glass rounded-xl p-4 flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                    <Lock className="w-5 h-5 text-primary" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <label className="text-sm text-muted-foreground">Contraseña</label>
+                    <p className="font-medium text-foreground">••••••••</p>
+                  </div>
+                  <Pencil className="w-3.5 h-3.5 text-muted-foreground/50 shrink-0" />
+                </button>
+              )}
+            </div>
+
+            {/* Verificación — señales reales, no fechas inventadas */}
+            <div className="space-y-3">
+              <h4 className="font-semibold text-foreground">Verificación de identidad</h4>
+
+              <div className="glass rounded-xl p-4 flex items-center gap-3">
+                <div className={cn("w-10 h-10 rounded-lg flex items-center justify-center", emailConfirmed ? "bg-success/20" : "bg-warning/20")}>
+                  {emailConfirmed
+                    ? <CheckCircle className="w-5 h-5 text-success" />
+                    : <AlertCircle className="w-5 h-5 text-warning" />}
+                </div>
+                <div>
+                  <p className="font-medium text-foreground">{emailConfirmed ? 'Email verificado' : 'Email sin verificar'}</p>
+                  <p className="text-sm text-muted-foreground">{authEmail ?? 'Sin correo asociado'}</p>
+                </div>
               </div>
 
-              <Button
-                variant="destructive"
-                className="w-full"
-                disabled={!kind || description.trim().length < MIN_LENGTH || sending}
-                onClick={handleSubmit}
-              >
-                {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Enviar denuncia'}
-              </Button>
+              <div className="glass rounded-xl p-4 flex items-center gap-3">
+                <div className={cn("w-10 h-10 rounded-lg flex items-center justify-center", phoneConfirmed ? "bg-success/20" : "bg-warning/20")}>
+                  {phoneConfirmed
+                    ? <CheckCircle className="w-5 h-5 text-success" />
+                    : <AlertCircle className="w-5 h-5 text-warning" />}
+                </div>
+                <div>
+                  <p className="font-medium text-foreground">{phoneConfirmed ? 'Teléfono verificado' : 'Teléfono sin verificar'}</p>
+                  <p className="text-sm text-muted-foreground">{profile?.phone ?? 'Sin número asociado'}</p>
+                </div>
+              </div>
+
+              {/* Cambiar/verificar el teléfono y subir el carnet de
+                  conducir — ambos datos importantes de verdad para
+                  confirmar quién eres, de ahí que vivan aquí y no en Mi
+                  Perfil. */}
+              <IdentityVerification
+                phoneConfirmed={phoneConfirmed}
+                onPhoneVerified={(phone) => updateProfile({ phone })}
+              />
+
+              {authEmail === ADMIN_EMAIL && (
+                <button
+                  onClick={() => setShowAdminReview(true)}
+                  className="w-full glass rounded-xl p-4 flex items-center gap-3 text-left hover:bg-muted/50 transition-colors"
+                >
+                  <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center">
+                    <User className="w-5 h-5 text-primary" />
+                  </div>
+                  <div>
+                    <p className="font-medium text-foreground">Revisión de documentos (admin)</p>
+                    <p className="text-sm text-muted-foreground">Aprobar o rechazar a mano lo que la IA no resolvió</p>
+                  </div>
+                </button>
+              )}
             </div>
           </div>
+          )}
         </div>
       </motion.div>
+      {authEmail === ADMIN_EMAIL && (
+        <AdminVerificationReview isOpen={showAdminReview} onClose={() => setShowAdminReview(false)} />
+      )}
     </motion.div>
   );
 };
