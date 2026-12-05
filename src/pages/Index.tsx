@@ -12,6 +12,7 @@ import { useSavedPlaces, type SavedPlaceKind } from "@/hooks/useSavedPlaces";
 import SavedPlacesSheet from "@/components/SavedPlacesSheet";
 import JoinTripSheet from "@/components/JoinTripSheet";
 import GroupTripSheet from "@/components/GroupTripSheet";
+import SpotifyJamSheet from "@/components/SpotifyJamSheet";
 import RecurringTripsSheet from "@/components/RecurringTripsSheet";
 import GpsStatusBanner from "@/components/GpsStatusBanner";
 import { type SpeedInfo } from "@/components/SpeedometerBadge";
@@ -114,6 +115,7 @@ const Index = () => {
   const [showRecurringTrips, setShowRecurringTrips] = useState(false);
   const [showSavedPlaces, setShowSavedPlaces] = useState(false);
   const [showJoinTrip, setShowJoinTrip] = useState(false);
+  const [showMusicSheet, setShowMusicSheet] = useState(false);
   const [savedPlacesInitialKind, setSavedPlacesInitialKind] = useState<SavedPlaceKind | null>(null);
   /** Lo que el pasajero pidió al buscar conductor — antes se guardaba y no
    *  filtraba nada. */
@@ -1388,6 +1390,11 @@ const Index = () => {
         setShowJoinTrip(true);
         return;
       }
+      if (section === "music") {
+        modals.closeSettingsMenu();
+        setShowMusicSheet(true);
+        return;
+      }
       modals.handleMenuNavigate(section);
     },
     [modals],
@@ -2497,6 +2504,12 @@ const Index = () => {
           setIsPassengerMode(true);
           setPendingJoinedRowId(tripPassengerId);
         }}
+      />
+
+      <SpotifyJamSheet
+        isOpen={showMusicSheet}
+        onClose={() => setShowMusicSheet(false)}
+        tripId={trip.activeTripId}
       />
 
       <GroupTripSheet

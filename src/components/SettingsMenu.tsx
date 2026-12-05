@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { User, History, Wallet, Shield, HelpCircle, LogOut, ChevronRight, X, CheckCircle, Car, CalendarClock, Home, Heart, Trash2, Loader2 } from 'lucide-react';
+import { User, History, Wallet, Shield, HelpCircle, LogOut, ChevronRight, X, CheckCircle, Car, CalendarClock, Home, Heart, Trash2, Loader2, Music } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -38,6 +38,7 @@ const menuItems = [
   { id: 'saved-places', icon: Home, label: 'Lugares guardados', description: 'Casa, trabajo y otros sitios de un solo toque', badge: null },
   { id: 'vehicles', icon: Car, label: 'Mis vehículos', description: 'Gestiona tus coches y su coste/km', badge: null },
   { id: 'join-trip', icon: Heart, label: 'Unirme a un viaje', description: 'Entra con el código de un amigo', badge: null },
+  { id: 'music', icon: Music, label: 'Música', description: 'Comparte un Jam de Spotify en el viaje', badge: null },
   { id: 'history', icon: History, label: 'Historial', description: 'Viajes anteriores', badge: 'trips' },
   { id: 'wallet', icon: Wallet, label: 'Pagos', description: 'Tu tarjeta y tus cobros', badge: null },
   { id: 'security', icon: Shield, label: 'Seguridad', description: 'SOS y denuncias', badge: null },
