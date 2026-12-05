@@ -17,20 +17,31 @@ interface SpotifyJamButtonProps {
 }
 
 /** Botón redondo (mismo lenguaje visual que RoadAlertButton) para la
- *  música del viaje — solo aparece con Spotify ya conectado (Mi Perfil).
- *  Spotify no tiene ninguna forma pública de crear ni leer un Jam: esto no
- *  "crea" nada, solo guarda el enlace que el propio Spotify ya generó (su
- *  botón de compartir, dentro del Jam) y avisa por push — a quien ya va
- *  contigo ahora mismo, y a quien se suba después (ver useTripLifecycle,
- *  que añade este mismo enlace al aviso de "viaje aceptado"). */
+ *  música del viaje — siempre visible, aunque Spotify no esté conectado
+ *  todavía: sin conexión, pulsarlo pide conectar en vez de abrir el campo
+ *  del enlace (antes el botón entero desaparecía, lo que lo hacía
+ *  invisible/imposible de descubrir para quien nunca había entrado a Mi
+ *  Perfil). Spotify no tiene ninguna forma pública de crear ni leer un
+ *  Jam: esto no "crea" nada, solo guarda el enlace que el propio Spotify
+ *  ya generó (su botón de compartir, dentro del Jam) y avisa por push — a
+ *  quien ya va contigo ahora mismo, y a quien se suba después (ver
+ *  useTripLifecycle, que añade este mismo enlace al aviso de "viaje
+ *  aceptado"). */
 const SpotifyJamButton = ({ tripId }: SpotifyJamButtonProps) => {
   const { toast } = useToast();
-  const { profile, loading } = useSpotifyConnection();
+  const { profile, loading, connecting, connect } = useSpotifyConnection();
   const [open, setOpen] = useState(false);
   const [jamLink, setJamLink] = useSpotifyJamLink();
   const [saving, setSaving] = useState(false);
 
-  if (loading || !profile) return null;
+  if (loading) return null;
+
+  const handleConnect = async () => {
+    const result = await connect();
+    if (!result.ok) {
+      toast({ title: 'No se pudo conectar con Spotify', description: result.message, duration: 3000 });
+    }
+  };
 
   const handleSave = async () => {
     const link = jamLink.trim();
@@ -125,30 +136,50 @@ const SpotifyJamButton = ({ tripId }: SpotifyJamButtonProps) => {
                   <X className="w-5 h-5 text-muted-foreground" />
                 </button>
               </div>
-              <p className="text-sm text-muted-foreground mb-3">
-                Crea un Jam en Spotify, copia su enlace de invitación (el botón de
-                compartir de Spotify) y pégalo aquí — puedes hacerlo en cualquier
-                momento, no hace falta tener el modo conductor activo todavía.
-                Se manda solo a quien va contigo ahora y a quien se suba después.
-              </p>
-              <div className="flex items-center gap-2">
-                <Input
-                  value={jamLink}
-                  onChange={(e) => setJamLink(e.target.value)}
-                  placeholder="Pega aquí el enlace del Jam"
-                  className="flex-1"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  disabled={!jamLink.trim() || saving}
-                  onClick={handleSave}
-                  aria-label="Guardar y avisar a los pasajeros"
-                >
-                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                </Button>
-              </div>
+              {profile ? (
+                <>
+                  <p className="text-sm text-muted-foreground mb-3">
+                    Crea un Jam en Spotify, copia su enlace de invitación (el botón de
+                    compartir de Spotify) y pégalo aquí — puedes hacerlo en cualquier
+                    momento, no hace falta tener el modo conductor activo todavía.
+                    Se manda solo a quien va contigo ahora y a quien se suba después.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={jamLink}
+                      onChange={(e) => setJamLink(e.target.value)}
+                      placeholder="Pega aquí el enlace del Jam"
+                      className="flex-1"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      disabled={!jamLink.trim() || saving}
+                      onClick={handleSave}
+                      aria-label="Guardar y avisar a los pasajeros"
+                    >
+                      {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm text-muted-foreground mb-3">
+                    Conecta Spotify para poder usar esta función — así puedes compartir
+                    la música del viaje con quien va contigo.
+                  </p>
+                  <Button
+                    type="button"
+                    className="w-full"
+                    disabled={connecting}
+                    onClick={handleConnect}
+                  >
+                    {connecting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                    Conectar Spotify
+                  </Button>
+                </>
+              )}
             </motion.div>
           </motion.div>
         )}
