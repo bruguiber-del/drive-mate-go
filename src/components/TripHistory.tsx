@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { X, MapPin, Clock, Star, Car, User, Users, ArrowRight } from 'lucide-react';
+import { X, MapPin, Clock, Star, Car, User, Users, ArrowRight, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useUserTrips, formatTripDate, formatTripTime, type UserTrip } from '@/hooks/useUserTrips';
+import TripCompanionsSheet, { type TripCompanionsTarget } from '@/components/TripCompanionsSheet';
 
-type HistoryFilter = 'solo' | 'passenger' | 'driver';
+type HistoryFilter = 'solo' | 'driver' | 'passenger';
 
 interface TripHistoryProps {
   isOpen: boolean;
@@ -13,7 +14,7 @@ interface TripHistoryProps {
 }
 
 interface DisplayTrip {
-  id: string | number;
+  id: string;
   type: 'driver' | 'passenger';
   origin: string;
   destination: string;
@@ -34,12 +35,24 @@ const toDisplayTrip = (t: UserTrip): DisplayTrip => ({
   amount: t.price ?? 0,
 });
 
-const TripCard = ({ trip, index, showAmount = true }: { trip: DisplayTrip; index: number; showAmount?: boolean }) => (
-  <motion.div
+const TripCard = ({
+  trip,
+  index,
+  showAmount = true,
+  onSelect,
+}: {
+  trip: DisplayTrip;
+  index: number;
+  showAmount?: boolean;
+  onSelect: (trip: DisplayTrip) => void;
+}) => (
+  <motion.button
+    type="button"
+    onClick={() => onSelect(trip)}
     initial={{ opacity: 0, y: 20 }}
     animate={{ opacity: 1, y: 0 }}
     transition={{ delay: index * 0.05 }}
-    className="glass rounded-xl p-4"
+    className="w-full glass rounded-xl p-4 text-left hover:bg-muted/50 transition-colors"
   >
     <div className="flex items-start gap-3">
       <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
@@ -90,11 +103,23 @@ const TripCard = ({ trip, index, showAmount = true }: { trip: DisplayTrip; index
           )}
         </div>
       </div>
+
+      <ChevronRight className="w-4 h-4 text-muted-foreground/50 shrink-0 mt-1" />
     </div>
-  </motion.div>
+  </motion.button>
 );
 
-const TripSection = ({ title, trips, showAmount = true }: { title: string; trips: DisplayTrip[]; showAmount?: boolean }) => {
+const TripSection = ({
+  title,
+  trips,
+  showAmount = true,
+  onSelect,
+}: {
+  title: string;
+  trips: DisplayTrip[];
+  showAmount?: boolean;
+  onSelect: (trip: DisplayTrip) => void;
+}) => {
   if (trips.length === 0) {
     return (
       <div className="glass rounded-xl p-6 text-center">
@@ -108,7 +133,7 @@ const TripSection = ({ title, trips, showAmount = true }: { title: string; trips
       <h3 className="text-sm font-semibold text-muted-foreground px-1">{title}</h3>
       <div className="space-y-3">
         {trips.map((trip, index) => (
-          <TripCard key={trip.id} trip={trip} index={index} showAmount={showAmount} />
+          <TripCard key={trip.id} trip={trip} index={index} showAmount={showAmount} onSelect={onSelect} />
         ))}
       </div>
     </div>
@@ -116,9 +141,9 @@ const TripSection = ({ title, trips, showAmount = true }: { title: string; trips
 };
 
 const FILTER_OPTIONS: { value: HistoryFilter; label: string; icon: typeof User }[] = [
-  { value: 'solo', label: 'En solitario', icon: Car },
-  { value: 'passenger', label: 'Pasajero', icon: User },
+  { value: 'solo', label: 'Solitario', icon: Car },
   { value: 'driver', label: 'Conductor', icon: Users },
+  { value: 'passenger', label: 'Pasajero', icon: User },
 ];
 
 const TripHistory = ({ isOpen, onClose }: TripHistoryProps) => {
@@ -127,6 +152,7 @@ const TripHistory = ({ isOpen, onClose }: TripHistoryProps) => {
   // mezcladas a la vez como antes) — "en solitario" nunca tiene con quién
   // repartir el coste, así que ahí ni se muestra el €.
   const [filter, setFilter] = useState<HistoryFilter>('passenger');
+  const [selectedCompanionsTarget, setSelectedCompanionsTarget] = useState<TripCompanionsTarget | null>(null);
 
   // Antes, sin sesión iniciada, se mostraban 4 viajes de muestra y las
   // cifras fijas "79 viajes" / "234,50€" como si fueran tuyas — una
@@ -149,7 +175,16 @@ const TripHistory = ({ isOpen, onClose }: TripHistoryProps) => {
     : [];
 
   const totalTrips = passengerTrips.length + sharedDriverTrips.length + soloDriverTrips.length;
+  // Lo que cobraste de más (como conductor) menos lo que pagaste (como
+  // pasajero) — un solo número que resume si este mes has salido ganando o
+  // pagando más de lo que te han compensado.
   const driverEarnings = sharedDriverTrips.reduce((sum, t) => sum + t.amount, 0);
+  const passengerSpending = passengerTrips.reduce((sum, t) => sum + t.amount, 0);
+  const balance = driverEarnings - passengerSpending;
+
+  const handleSelectTrip = (trip: DisplayTrip) => {
+    setSelectedCompanionsTarget({ id: trip.id, role: trip.type });
+  };
 
   if (!isOpen) return null;
 
@@ -186,15 +221,19 @@ const TripHistory = ({ isOpen, onClose }: TripHistoryProps) => {
               </div>
             ) : (
               <>
-                {/* Stats Summary */}
+                {/* Resumen general — antes de elegir solitario/conductor/
+                    pasajero, la suma de los tres y el balance neto (lo
+                    cobrado de más menos lo pagado). */}
                 <div className="grid grid-cols-2 gap-3 mb-1">
                   <div className="glass rounded-xl p-4 text-center">
                     <p className="text-2xl font-bold text-primary">{totalTrips}</p>
                     <p className="text-sm text-muted-foreground">Viajes totales</p>
                   </div>
                   <div className="glass rounded-xl p-4 text-center">
-                    <p className="text-2xl font-bold text-success">€{driverEarnings.toFixed(2)}</p>
-                    <p className="text-sm text-muted-foreground">Compensación como conductor</p>
+                    <p className={cn('text-2xl font-bold', balance >= 0 ? 'text-success' : 'text-destructive')}>
+                      {balance >= 0 ? '+' : ''}€{balance.toFixed(2)}
+                    </p>
+                    <p className="text-sm text-muted-foreground">Balance</p>
                   </div>
                 </div>
 
@@ -225,9 +264,45 @@ const TripHistory = ({ isOpen, onClose }: TripHistoryProps) => {
                       ))}
                     </div>
 
-                    {filter === 'passenger' && <TripSection title="Como pasajero" trips={passengerTrips} />}
-                    {filter === 'driver' && <TripSection title="Como conductor · Compartiendo viaje" trips={sharedDriverTrips} />}
-                    {filter === 'solo' && <TripSection title="Como conductor · En solitario" trips={soloDriverTrips} showAmount={false} />}
+                    {filter === 'solo' && (
+                      <>
+                        <div className="glass rounded-xl p-4 text-center">
+                          <p className="text-2xl font-bold text-primary">{soloDriverTrips.length}</p>
+                          <p className="text-sm text-muted-foreground">Viajes en solitario</p>
+                        </div>
+                        <TripSection title="Como conductor · En solitario" trips={soloDriverTrips} showAmount={false} onSelect={handleSelectTrip} />
+                      </>
+                    )}
+                    {filter === 'driver' && (
+                      <>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="glass rounded-xl p-4 text-center">
+                            <p className="text-2xl font-bold text-primary">{sharedDriverTrips.length}</p>
+                            <p className="text-sm text-muted-foreground">Viajes totales</p>
+                          </div>
+                          <div className="glass rounded-xl p-4 text-center">
+                            <p className="text-2xl font-bold text-success">€{driverEarnings.toFixed(2)}</p>
+                            <p className="text-sm text-muted-foreground">Compensado</p>
+                          </div>
+                        </div>
+                        <TripSection title="Como conductor · Compartiendo viaje" trips={sharedDriverTrips} onSelect={handleSelectTrip} />
+                      </>
+                    )}
+                    {filter === 'passenger' && (
+                      <>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="glass rounded-xl p-4 text-center">
+                            <p className="text-2xl font-bold text-primary">{passengerTrips.length}</p>
+                            <p className="text-sm text-muted-foreground">Viajes totales</p>
+                          </div>
+                          <div className="glass rounded-xl p-4 text-center">
+                            <p className="text-2xl font-bold text-foreground">€{passengerSpending.toFixed(2)}</p>
+                            <p className="text-sm text-muted-foreground">Pagado a conductores</p>
+                          </div>
+                        </div>
+                        <TripSection title="Como pasajero" trips={passengerTrips} onSelect={handleSelectTrip} />
+                      </>
+                    )}
                   </>
                 )}
               </>
@@ -235,6 +310,8 @@ const TripHistory = ({ isOpen, onClose }: TripHistoryProps) => {
           </div>
         </div>
       </motion.div>
+
+      <TripCompanionsSheet target={selectedCompanionsTarget} onClose={() => setSelectedCompanionsTarget(null)} />
     </motion.div>
   );
 };
