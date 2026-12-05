@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Send, Loader2, Music, Share2, Copy } from 'lucide-react';
+import { Clipboard } from '@capacitor/clipboard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
@@ -50,7 +51,10 @@ const SpotifyJamSheet = ({ isOpen, onClose, tripId }: SpotifyJamSheetProps) => {
   const handleCopyLink = async () => {
     if (!currentLink) return;
     try {
-      await navigator.clipboard.writeText(currentLink);
+      // navigator.clipboard.writeText no es fiable dentro del WebView nativo
+      // de iOS (a veces ni existe) — este plugin sí funciona ahí y cae a la
+      // misma API web cuando se ejecuta en el navegador normal.
+      await Clipboard.write({ string: currentLink });
       toast({ title: 'Enlace copiado', duration: 1500 });
     } catch {
       toast({ title: 'No se pudo copiar', duration: 2000 });

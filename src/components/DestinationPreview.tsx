@@ -3,6 +3,7 @@ import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { X, Navigation, Share2 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { Clipboard } from '@capacitor/clipboard';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { MAPBOX_TOKEN, MAPBOX_STYLE } from '@/lib/mapboxConfig';
@@ -72,7 +73,7 @@ const DestinationPreview = ({ place, onClose, onGo }: DestinationPreviewProps) =
         /* el usuario canceló el share nativo — no es un fallo real */
       }
       try {
-        await navigator.clipboard.writeText(shareText);
+        await Clipboard.write({ string: shareText });
         toast({ title: 'Copiado — pégalo donde quieras mandarlo', duration: 2000 });
       } catch {
         toast({ title: 'No se pudo copiar', duration: 2000 });

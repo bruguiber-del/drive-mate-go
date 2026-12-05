@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
 import { Share2, Copy, Loader2, LogOut, Car } from 'lucide-react';
+import { Clipboard } from '@capacitor/clipboard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
@@ -85,7 +86,7 @@ const GroupTripSheet = ({ isOpen, onClose, tripId, groupId, groupCode, peers, on
       /* canceló el share nativo */
     }
     try {
-      await navigator.clipboard.writeText(shareText);
+      await Clipboard.write({ string: shareText });
       toast({ title: 'Copiado — pégalo donde quieras mandarlo', duration: 2000 });
     } catch {
       toast({ title: 'No se pudo copiar', duration: 2000 });
@@ -143,7 +144,7 @@ const GroupTripSheet = ({ isOpen, onClose, tripId, groupId, groupCode, peers, on
                       type="button"
                       variant="outline"
                       size="icon"
-                      onClick={() => navigator.clipboard.writeText(groupCode).then(() => toast({ title: 'Código copiado', duration: 1500 }))}
+                      onClick={() => Clipboard.write({ string: groupCode }).then(() => toast({ title: 'Código copiado', duration: 1500 }))}
                       aria-label="Copiar código"
                     >
                       <Copy className="w-4 h-4" />

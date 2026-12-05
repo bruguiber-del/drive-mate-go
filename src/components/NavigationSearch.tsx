@@ -4,6 +4,7 @@ import {
   MapPin, Navigation, X, Clock, Loader2, Plane, Car, Footprints, Bike,
   Fuel, ShoppingCart, Dumbbell, UtensilsCrossed, Coffee, ParkingCircle, Zap, Share2, Mic,
 } from 'lucide-react';
+import { Clipboard } from '@capacitor/clipboard';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { useVoiceSearch } from '@/hooks/useVoiceSearch';
@@ -432,7 +433,7 @@ const NavigationSearch = ({
         /* el usuario canceló el share nativo — no es un fallo real */
       }
       try {
-        await navigator.clipboard.writeText(shareText);
+        await Clipboard.write({ string: shareText });
         toast({ title: 'Copiado — pégalo donde quieras mandarlo', duration: 2000 });
       } catch {
         toast({ title: 'No se pudo copiar', duration: 2000 });

@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo } from 'react';
 import { Users, Timer, PawPrint, Baby, MapPin, User, Euro, Save, Info, CalendarClock, ChevronRight, Heart, Share2, Copy, Loader2 } from 'lucide-react';
+import { Clipboard } from '@capacitor/clipboard';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { calculatePrice, PET_SURCHARGE, CHILD_SEAT_SURCHARGE } from '@/lib/priceCalculator';
@@ -84,7 +85,7 @@ const InviteFriendCard = ({ tripId }: { tripId?: string | null }) => {
       /* el usuario canceló el share nativo — no es un fallo real */
     }
     try {
-      await navigator.clipboard.writeText(shareText);
+      await Clipboard.write({ string: shareText });
       toast({ title: 'Copiado — pégalo donde quieras mandarlo', duration: 2000 });
     } catch {
       toast({ title: 'No se pudo copiar', duration: 2000 });
@@ -112,7 +113,7 @@ const InviteFriendCard = ({ tripId }: { tripId?: string | null }) => {
             type="button"
             variant="outline"
             size="icon"
-            onClick={() => navigator.clipboard.writeText(code).then(() => toast({ title: 'Código copiado', duration: 1500 }))}
+            onClick={() => Clipboard.write({ string: code }).then(() => toast({ title: 'Código copiado', duration: 1500 }))}
             aria-label="Copiar código"
           >
             <Copy className="w-4 h-4" />
