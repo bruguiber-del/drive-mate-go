@@ -237,72 +237,64 @@ const TripHistory = ({ isOpen, onClose }: TripHistoryProps) => {
                   </div>
                 </div>
 
-                {totalTrips === 0 ? (
-                  <div className="glass rounded-xl p-6 text-center">
-                    <MapPin className="w-6 h-6 text-muted-foreground mx-auto mb-2" />
-                    <p className="text-sm text-muted-foreground">Todavía no tienes viajes registrados.</p>
-                  </div>
-                ) : (
-                  <>
-                    {/* Selector — como pasajero/conductor sí pagaste/cobraste
-                        algo; en solitario no, así que es su propia opción en
-                        vez de una sección más dentro de la misma lista. */}
-                    <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-muted">
-                      {FILTER_OPTIONS.map((opt) => (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() => setFilter(opt.value)}
-                          className={cn(
-                            'flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-medium transition-colors',
-                            filter === opt.value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground',
-                          )}
-                        >
-                          <opt.icon className="w-3.5 h-3.5" />
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
+                {/* El selector se puede tocar aunque ese modo no tenga
+                    ningún viaje todavía — cada TripSection ya tiene su
+                    propio aviso de "no tienes viajes aquí" para ese caso,
+                    así que no hace falta esconder el selector entero. */}
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-muted">
+                  {FILTER_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setFilter(opt.value)}
+                      className={cn(
+                        'flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-medium transition-colors',
+                        filter === opt.value ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground',
+                      )}
+                    >
+                      <opt.icon className="w-3.5 h-3.5" />
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
 
-                    {filter === 'solo' && (
-                      <>
-                        <div className="glass rounded-xl p-4 text-center">
-                          <p className="text-2xl font-bold text-primary">{soloDriverTrips.length}</p>
-                          <p className="text-sm text-muted-foreground">Viajes en solitario</p>
-                        </div>
-                        <TripSection title="Como conductor · En solitario" trips={soloDriverTrips} showAmount={false} onSelect={handleSelectTrip} />
-                      </>
-                    )}
-                    {filter === 'driver' && (
-                      <>
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="glass rounded-xl p-4 text-center">
-                            <p className="text-2xl font-bold text-primary">{sharedDriverTrips.length}</p>
-                            <p className="text-sm text-muted-foreground">Viajes totales</p>
-                          </div>
-                          <div className="glass rounded-xl p-4 text-center">
-                            <p className="text-2xl font-bold text-success">€{driverEarnings.toFixed(2)}</p>
-                            <p className="text-sm text-muted-foreground">Compensado</p>
-                          </div>
-                        </div>
-                        <TripSection title="Como conductor · Compartiendo viaje" trips={sharedDriverTrips} onSelect={handleSelectTrip} />
-                      </>
-                    )}
-                    {filter === 'passenger' && (
-                      <>
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="glass rounded-xl p-4 text-center">
-                            <p className="text-2xl font-bold text-primary">{passengerTrips.length}</p>
-                            <p className="text-sm text-muted-foreground">Viajes totales</p>
-                          </div>
-                          <div className="glass rounded-xl p-4 text-center">
-                            <p className="text-2xl font-bold text-foreground">€{passengerSpending.toFixed(2)}</p>
-                            <p className="text-sm text-muted-foreground">Pagado a conductores</p>
-                          </div>
-                        </div>
-                        <TripSection title="Como pasajero" trips={passengerTrips} onSelect={handleSelectTrip} />
-                      </>
-                    )}
+                {filter === 'solo' && (
+                  <>
+                    <div className="glass rounded-xl p-4 text-center">
+                      <p className="text-2xl font-bold text-primary">{soloDriverTrips.length}</p>
+                      <p className="text-sm text-muted-foreground">Viajes en solitario</p>
+                    </div>
+                    <TripSection title="Como conductor · En solitario" trips={soloDriverTrips} showAmount={false} onSelect={handleSelectTrip} />
+                  </>
+                )}
+                {filter === 'driver' && (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="glass rounded-xl p-4 text-center">
+                        <p className="text-2xl font-bold text-primary">{sharedDriverTrips.length}</p>
+                        <p className="text-sm text-muted-foreground">Viajes totales</p>
+                      </div>
+                      <div className="glass rounded-xl p-4 text-center">
+                        <p className="text-2xl font-bold text-success">€{driverEarnings.toFixed(2)}</p>
+                        <p className="text-sm text-muted-foreground">Compensado</p>
+                      </div>
+                    </div>
+                    <TripSection title="Como conductor · Compartiendo viaje" trips={sharedDriverTrips} onSelect={handleSelectTrip} />
+                  </>
+                )}
+                {filter === 'passenger' && (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="glass rounded-xl p-4 text-center">
+                        <p className="text-2xl font-bold text-primary">{passengerTrips.length}</p>
+                        <p className="text-sm text-muted-foreground">Viajes totales</p>
+                      </div>
+                      <div className="glass rounded-xl p-4 text-center">
+                        <p className="text-2xl font-bold text-foreground">€{passengerSpending.toFixed(2)}</p>
+                        <p className="text-sm text-muted-foreground">Pagado a conductores</p>
+                      </div>
+                    </div>
+                    <TripSection title="Como pasajero" trips={passengerTrips} onSelect={handleSelectTrip} />
                   </>
                 )}
               </>
