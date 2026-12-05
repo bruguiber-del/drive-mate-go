@@ -26,6 +26,8 @@ interface SettingsMenuProps {
   /** Estado real de verificación, o "Inicia sesión" si no hay cuenta. */
   userSubtitle: string;
   userVerified: boolean;
+  /** Foto de perfil ya subida (ver ProfileSection) — null si no tiene. */
+  avatarUrl: string | null;
   isAuthenticated: boolean;
   /** Viajes completados (conductor + pasajero), 0 si no hay ninguno. */
   tripCount: number;
@@ -48,7 +50,7 @@ const menuItems = [
 ];
 
 
-const SettingsMenu = ({ isOpen, onClose, onNavigate, userName, userSubtitle, userVerified, isAuthenticated, tripCount, onLogout }: SettingsMenuProps) => {
+const SettingsMenu = ({ isOpen, onClose, onNavigate, userName, userSubtitle, userVerified, avatarUrl, isAuthenticated, tripCount, onLogout }: SettingsMenuProps) => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -131,8 +133,12 @@ const SettingsMenu = ({ isOpen, onClose, onNavigate, userName, userSubtitle, use
                   onClose();
                 }}
               >
-                <div className="w-14 h-14 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
-                  <User className="w-7 h-7 text-primary-foreground" />
+                <div className="w-14 h-14 rounded-full overflow-hidden bg-gradient-to-br from-primary to-secondary flex items-center justify-center shrink-0">
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    <User className="w-7 h-7 text-primary-foreground" />
+                  )}
                 </div>
                 <div className="flex-1 text-left">
                   <p className="font-bold text-foreground">{userName}</p>

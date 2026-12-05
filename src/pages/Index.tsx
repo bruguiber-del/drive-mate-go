@@ -2563,6 +2563,7 @@ const Index = () => {
         onNavigate={handleMenuNavigate}
         userName={profile?.fullName || authEmail || "Sin cuenta"}
         userSubtitle={!isAuthenticated ? "Inicia sesión" : isUserVerified ? "Verificado" : "Sin verificar"}
+        avatarUrl={profile?.avatarUrl ?? null}
         userVerified={isUserVerified}
         isAuthenticated={isAuthenticated}
         tripCount={driverTripCount + passengerTripCount}
