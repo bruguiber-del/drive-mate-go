@@ -1,8 +1,21 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { User, History, Wallet, Shield, HelpCircle, LogOut, ChevronRight, X, CheckCircle, Car, CalendarClock, Home, Heart } from 'lucide-react';
+import { User, History, Wallet, Shield, HelpCircle, LogOut, ChevronRight, X, CheckCircle, Car, CalendarClock, Home, Heart, Trash2, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { overlayTop } from '@/lib/overlayLayout';
+import { useToast } from '@/components/ui/use-toast';
+import { supabase } from '@/integrations/supabase/client';
 
 interface SettingsMenuProps {
   isOpen: boolean;
@@ -33,6 +46,37 @@ const menuItems = [
 
 
 const SettingsMenu = ({ isOpen, onClose, onNavigate, userName, userSubtitle, userVerified, isAuthenticated, tripCount, onLogout }: SettingsMenuProps) => {
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  // Misma acción que "Borrar mi cuenta" en Mi Perfil — aquí también, justo
+  // arriba de "Cerrar sesión", para quien la busque desde el menú en vez de
+  // entrar primero al perfil.
+  const handleDeleteAccount = async () => {
+    setDeleting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('delete-account', { body: {} });
+      const message = (data as { error?: string } | null)?.error;
+      if (error || message) {
+        toast({
+          title: 'No se pudo borrar la cuenta',
+          description: message ?? error?.message ?? 'Inténtalo de nuevo en un momento.',
+          variant: 'destructive',
+          duration: 3500,
+        });
+        return;
+      }
+      await supabase.auth.signOut();
+      onClose();
+      navigate('/');
+    } finally {
+      setDeleting(false);
+      setShowDeleteConfirm(false);
+    }
+  };
+
   return (
     <AnimatePresence>
       {isOpen && (
@@ -130,6 +174,23 @@ const SettingsMenu = ({ isOpen, onClose, onNavigate, userName, userSubtitle, use
                 ))}
               </nav>
 
+              {/* Borrar cuenta — justo encima de cerrar sesión, lo último
+                  antes de esa, para quien la busque desde aquí en vez de
+                  entrar primero a Mi Perfil (donde también está). */}
+              {isAuthenticated && (
+                <button
+                  className="flex items-center gap-4 p-4 rounded-xl hover:bg-destructive/10 transition-colors text-left group"
+                  onClick={() => setShowDeleteConfirm(true)}
+                >
+                  <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center group-hover:bg-destructive/20 transition-colors">
+                    <Trash2 className="w-5 h-5 text-muted-foreground group-hover:text-destructive transition-colors" />
+                  </div>
+                  <p className="font-medium text-foreground group-hover:text-destructive transition-colors">
+                    Borrar cuenta
+                  </p>
+                </button>
+              )}
+
               {/* Logout */}
               <button
                 className="flex items-center gap-4 p-4 rounded-xl hover:bg-destructive/10 transition-colors text-left group"
@@ -148,6 +209,31 @@ const SettingsMenu = ({ isOpen, onClose, onNavigate, userName, userSubtitle, use
               </button>
             </div>
           </motion.div>
+
+          <AlertDialog open={showDeleteConfirm} onOpenChange={(open) => !deleting && setShowDeleteConfirm(open)}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>¿Borrar tu cuenta para siempre?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Se eliminarán tu perfil, vehículos, historial de viajes, valoraciones, documentos de
+                  verificación y cualquier otro dato asociado a tu cuenta. Esta acción no se puede deshacer.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleDeleteAccount();
+                  }}
+                  disabled={deleting}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Sí, borrar mi cuenta'}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </>
       )}
     </AnimatePresence>

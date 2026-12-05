@@ -544,10 +544,12 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
               )}
             </div>
 
-            {/* Seguridad de la cuenta — correo y contraseña de acceso, aparte
-                de los datos del perfil de arriba. */}
+            {/* Correo y contraseña de acceso, aparte de los datos del perfil
+                de arriba — con otro nombre que "Seguridad" (eso ya es un
+                apartado distinto del menú lateral: SOS y denuncias), para
+                no confundir los dos. */}
             <div className="space-y-3">
-              <h4 className="font-semibold text-foreground">Seguridad</h4>
+              <h4 className="font-semibold text-foreground">Acceso a la cuenta</h4>
 
               {editingEmail ? (
                 <div className="glass rounded-xl p-4 space-y-2">
