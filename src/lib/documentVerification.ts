@@ -49,23 +49,32 @@ export function pickPhoto(): Promise<File | null> {
  *  nativo usa la cámara real del sistema, igual que la app Fotos, y no
  *  tiene ese fallo. */
 export async function pickAvatarPhoto(): Promise<File | null> {
+  let photo;
   try {
-    const photo = await Camera.getPhoto({
+    photo = await Camera.getPhoto({
       quality: 85,
       resultType: CameraResultType.Uri,
       source: CameraSource.Prompt,
       correctOrientation: true,
       promptLabelHeader: "Foto de perfil",
+      promptLabelCancel: "Cancelar",
       promptLabelPhoto: "Elegir de la galería",
       promptLabelPicture: "Hacer una foto",
     });
-    if (!photo.webPath) return null;
-    const blob = await fetch(photo.webPath).then((r) => r.blob());
-    const ext = photo.format === "jpg" ? "jpeg" : photo.format || "jpeg";
-    return new File([blob], `avatar.${ext}`, { type: `image/${ext}` });
-  } catch {
-    return null; // el usuario canceló o denegó el permiso
+  } catch (err) {
+    // Cancelar (o cerrar el selector sin elegir nada) también llega aquí
+    // como un "error" — eso no es un fallo real, solo que no se eligió
+    // foto. Cualquier otro mensaje (permiso denegado, plugin no
+    // disponible...) sí se informa, para no quedarse sin saber por qué no
+    // pasó nada al tocar la foto.
+    const message = err instanceof Error ? err.message : String(err);
+    if (/cancel/i.test(message)) return null;
+    throw new Error("No se pudo abrir la cámara ni la galería — revisa en Ajustes que VIMATCH tenga permiso.");
   }
+  if (!photo.webPath) return null;
+  const blob = await fetch(photo.webPath).then((r) => r.blob());
+  const ext = photo.format === "jpg" ? "jpeg" : photo.format || "jpeg";
+  return new File([blob], `avatar.${ext}`, { type: `image/${ext}` });
 }
 
 const MAX_DIMENSION = 1600;

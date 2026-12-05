@@ -71,10 +71,10 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
   // La IA (verifyAvatarPhoto) comprueba que de verdad sale una cara, sola
   // y de frente — si no, se borra lo subido y no se guarda como perfil.
   const handleUploadAvatar = async () => {
-    const photo = await pickAvatarPhoto();
-    if (!photo) return;
     setUploadingAvatar(true);
     try {
+      const photo = await pickAvatarPhoto();
+      if (!photo) return;
       const { url, path } = await uploadAvatarPhoto(photo);
       const verdict = await verifyAvatarPhoto(path);
       if (!verdict.approved) {
