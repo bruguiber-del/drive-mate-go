@@ -111,6 +111,23 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
     }
   };
 
+  // Quitar la foto actual — antes solo se podía "pisar" subiendo otra ya
+  // aprobada (tocando la propia foto), sin forma de volver al estado "sin
+  // foto" para intentarlo de cero. No borra el archivo del bucket (gasto
+  // mínimo), solo el enlace guardado en el perfil.
+  const [removingAvatar, setRemovingAvatar] = useState(false);
+  const handleRemoveAvatar = async () => {
+    setRemovingAvatar(true);
+    try {
+      const ok = await updateProfile({ avatarUrl: null });
+      if (!ok) {
+        toast({ title: 'No se pudo quitar la foto', description: 'Inténtalo de nuevo en un momento.', variant: 'destructive', duration: 3500 });
+      }
+    } finally {
+      setRemovingAvatar(false);
+    }
+  };
+
   useEffect(() => {
     if (profile) {
       setDraftName(profile.fullName ?? '');
@@ -232,26 +249,39 @@ const ProfileSection = ({ isOpen, onClose }: ProfileSectionProps) => {
           <div className="p-6 space-y-6">
             {/* Avatar & Name */}
             <div className="flex flex-col items-center">
-              <button
-                type="button"
-                onClick={handleUploadAvatar}
-                disabled={uploadingAvatar}
-                className="relative w-24 h-24 rounded-full overflow-hidden bg-gradient-to-br from-primary to-secondary flex items-center justify-center group"
-                aria-label={profile?.avatarUrl ? 'Cambiar foto de perfil' : 'Subir foto de perfil (obligatoria)'}
-              >
-                {profile?.avatarUrl ? (
-                  <img src={profile.avatarUrl} alt="" className="w-full h-full object-cover" />
-                ) : (
-                  <span className="text-3xl font-bold text-primary-foreground">{initials}</span>
-                )}
-                <div className="absolute inset-0 bg-background/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                  {uploadingAvatar ? (
-                    <Loader2 className="w-6 h-6 animate-spin text-foreground" />
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={handleUploadAvatar}
+                  disabled={uploadingAvatar}
+                  className="relative w-24 h-24 rounded-full overflow-hidden bg-gradient-to-br from-primary to-secondary flex items-center justify-center group"
+                  aria-label={profile?.avatarUrl ? 'Cambiar foto de perfil' : 'Subir foto de perfil (obligatoria)'}
+                >
+                  {profile?.avatarUrl ? (
+                    <img src={profile.avatarUrl} alt="" className="w-full h-full object-cover" />
                   ) : (
-                    <Camera className="w-6 h-6 text-foreground" />
+                    <span className="text-3xl font-bold text-primary-foreground">{initials}</span>
                   )}
-                </div>
-              </button>
+                  <div className="absolute inset-0 bg-background/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                    {uploadingAvatar ? (
+                      <Loader2 className="w-6 h-6 animate-spin text-foreground" />
+                    ) : (
+                      <Camera className="w-6 h-6 text-foreground" />
+                    )}
+                  </div>
+                </button>
+                {profile?.avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveAvatar}
+                    disabled={removingAvatar}
+                    aria-label="Quitar foto de perfil"
+                    className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center shadow-md border-2 border-card"
+                  >
+                    {removingAvatar ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <X className="w-3.5 h-3.5" />}
+                  </button>
+                )}
+              </div>
               {!profile?.avatarUrl && (
                 <>
                   <button
