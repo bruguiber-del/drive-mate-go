@@ -518,6 +518,8 @@ export type Database = {
       trip_passengers: {
         Row: {
           created_at: string
+          deposit_amount_cents: number | null
+          deposit_payment_intent_id: string | null
           destination_lat: number | null
           destination_lng: number | null
           destination_name: string | null
@@ -539,6 +541,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          deposit_amount_cents?: number | null
+          deposit_payment_intent_id?: string | null
           destination_lat?: number | null
           destination_lng?: number | null
           destination_name?: string | null
@@ -559,6 +563,8 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          deposit_amount_cents?: number | null
+          deposit_payment_intent_id?: string | null
           destination_lat?: number | null
           destination_lng?: number | null
           destination_name?: string | null
@@ -610,6 +616,7 @@ export type Database = {
           passenger_id: string | null
           price: number | null
           rating: number | null
+          recurring_trip_id: string | null
           reminder_sent_at: string | null
           scheduled_at: string | null
           spotify_jam_link: string | null
@@ -638,6 +645,7 @@ export type Database = {
           passenger_id?: string | null
           price?: number | null
           rating?: number | null
+          recurring_trip_id?: string | null
           reminder_sent_at?: string | null
           scheduled_at?: string | null
           spotify_jam_link?: string | null
@@ -665,12 +673,21 @@ export type Database = {
           passenger_id?: string | null
           price?: number | null
           rating?: number | null
+          recurring_trip_id?: string | null
           reminder_sent_at?: string | null
           scheduled_at?: string | null
           spotify_jam_link?: string | null
           status?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "trips_recurring_trip_id_fkey"
+            columns: ["recurring_trip_id"]
+            isOneToOne: false
+            referencedRelation: "recurring_trips"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       vehicles: {
         Row: {
