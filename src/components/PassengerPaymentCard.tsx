@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, type FormEvent } from 'react';
-import { createPortal } from 'react-dom';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { CreditCard, CheckCircle2, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
@@ -153,42 +153,43 @@ const PassengerPaymentCard = () => {
           {hasPaymentMethod ? 'Cambiar' : 'Añadir'}
         </Button>
       </div>
-      {/* En un portal a document.body, no inline aquí — esta tarjeta se abre
-          siempre dentro de un panel animado con Framer Motion (WalletSection,
-          PassengerSettingsSheet...), y en Safari de iOS un iframe de
-          terceros (el campo de tarjeta de Stripe vive en uno) deja de
-          recibir toques en cuanto un antecesor tiene un transform de CSS
-          aplicado — como el que deja puesto la animación una vez asentada.
-          Sacarlo del árbol del panel evita el bug por completo. */}
-      {editing &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center"
-            onClick={() => setEditing(false)}
+      {/* Diálogo de Radix propio (no un <div> portado a mano) — esta tarjeta
+          se abre casi siempre DENTRO de otro Drawer/Dialog ya abierto
+          (PassengerSettingsSheet, WalletSection...), y el "focus trap" de
+          ese Drawer (@radix-ui/react-focus-scope) devuelve el foco a la
+          fuerza en cuanto detecta que algo recibió el foco fuera de SU
+          propio contenedor — como el iframe de Stripe, que vive en un
+          <div> aparte aunque esté portado a document.body, así que escapar
+          del árbol del panel no basta: ahí no se puede ni escribir.
+          Montar este propio Dialog de Radix apila un FocusScope nuevo que
+          pausa automáticamente el del Drawer de fuera mientras esté
+          abierto, y el campo de Stripe vuelve a recibir el foco con
+          normalidad. */}
+      <DialogPrimitive.Root open={editing} onOpenChange={setEditing}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-background/80 backdrop-blur-sm" />
+          <DialogPrimitive.Content
+            className="fixed inset-x-0 bottom-0 z-[60] w-full glass-strong rounded-t-3xl p-4 pb-6 sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-full sm:max-w-sm sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:pb-4"
           >
-            <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" />
-            <div
-              className="relative w-full sm:max-w-sm glass-strong rounded-t-3xl sm:rounded-2xl p-4 pb-6 sm:pb-4"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between mb-3">
-                <p className="text-sm font-semibold text-foreground">Añadir tarjeta</p>
-                <Button variant="ghost" size="icon-sm" onClick={() => setEditing(false)}>
+            <div className="flex items-center justify-between mb-3">
+              <DialogPrimitive.Title className="text-sm font-semibold text-foreground">Añadir tarjeta</DialogPrimitive.Title>
+              <DialogPrimitive.Close asChild>
+                <Button variant="ghost" size="icon-sm">
                   <X className="w-4 h-4" />
                 </Button>
-              </div>
-              <Elements stripe={getStripe()}>
-                <CardForm
-                  onSaved={() => {
-                    setEditing(false);
-                    checkStatus();
-                  }}
-                />
-              </Elements>
+              </DialogPrimitive.Close>
             </div>
-          </div>,
-          document.body,
-        )}
+            <Elements stripe={getStripe()}>
+              <CardForm
+                onSaved={() => {
+                  setEditing(false);
+                  checkStatus();
+                }}
+              />
+            </Elements>
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
     </div>
   );
 };
