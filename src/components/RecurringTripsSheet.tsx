@@ -7,6 +7,7 @@ import { MAPBOX_TOKEN } from '@/lib/mapboxConfig';
 import type { useRecurringTrips, NewRecurringTrip, RecurringTrip } from '@/hooks/useRecurringTrips';
 import type { useScheduledTrips, NewScheduledTrip, ScheduledTrip } from '@/hooks/useScheduledTrips';
 import PlacePicker, { type PickedPlace } from '@/components/PlacePicker';
+import ScheduledTripRequestsList from '@/components/ScheduledTripRequestsList';
 import {
   Drawer,
   DrawerContent,
@@ -219,6 +220,8 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
             </div>
           ) : (
             <>
+              <ScheduledTripRequestsList />
+
               {!recurring.loading && recurring.trips.length > 0 && (
                 <div className="mb-4">
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">

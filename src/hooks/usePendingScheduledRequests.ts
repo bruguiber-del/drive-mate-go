@@ -1,0 +1,172 @@
+import { useCallback, useState } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { calculatePrice, reservationDepositCents } from '@/lib/priceCalculator';
+import { haversineKm } from '@/lib/geo';
+
+export interface PendingScheduledRequest {
+  id: string;
+  passengerName: string;
+  originName: string | null;
+  destinationName: string | null;
+  originLat: number | null;
+  originLng: number | null;
+  destinationLat: number | null;
+  destinationLng: number | null;
+  status: string;
+}
+
+export interface ScheduledTripWithRequests {
+  tripId: string;
+  recurringTripId: string | null;
+  originName: string | null;
+  destinationName: string | null;
+  scheduledAt: string | null;
+  requests: PendingScheduledRequest[];
+}
+
+/**
+ * Lado conductor: solicitudes de plaza (pendientes o ya aceptadas) de sus
+ * propios viajes 'scheduled' — a diferencia de useIncomingRealRequests, no
+ * hace falta estar circulando (no hay ruta real que medir todavía), así
+ * que no es tiempo real: se recarga a mano al abrir la pantalla y tras
+ * cada acción (el aviso de que hay una solicitud nueva llega por push).
+ */
+export function usePendingScheduledRequests() {
+  const [trips, setTrips] = useState<ScheduledTripWithRequests[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      const uid = userData?.user?.id;
+      if (!uid) {
+        setTrips([]);
+        return;
+      }
+      const { data: tripRows } = await supabase
+        .from('trips')
+        .select('id, recurring_trip_id, origin_name, destination_name, scheduled_at')
+        .eq('driver_id', uid)
+        .eq('status', 'scheduled')
+        .order('scheduled_at', { ascending: true });
+      const tripIds = (tripRows ?? []).map((t) => t.id);
+      if (tripIds.length === 0) {
+        setTrips([]);
+        return;
+      }
+      const { data: requestRows } = await supabase
+        .from('trip_passengers')
+        .select('id, trip_id, passenger_name, origin_name, origin_lat, origin_lng, destination_name, destination_lat, destination_lng, status')
+        .in('trip_id', tripIds)
+        .in('status', ['requested', 'waiting_pickup']);
+
+      const byTrip = new Map<string, PendingScheduledRequest[]>();
+      for (const r of requestRows ?? []) {
+        const list = byTrip.get(r.trip_id) ?? [];
+        list.push({
+          id: r.id,
+          passengerName: r.passenger_name ?? 'Pasajero',
+          originName: r.origin_name,
+          destinationName: r.destination_name,
+          originLat: r.origin_lat,
+          originLng: r.origin_lng,
+          destinationLat: r.destination_lat,
+          destinationLng: r.destination_lng,
+          status: r.status,
+        });
+        byTrip.set(r.trip_id, list);
+      }
+
+      setTrips(
+        (tripRows ?? [])
+          .map((t) => ({
+            tripId: t.id,
+            recurringTripId: t.recurring_trip_id,
+            originName: t.origin_name,
+            destinationName: t.destination_name,
+            scheduledAt: t.scheduled_at,
+            requests: byTrip.get(t.id) ?? [],
+          }))
+          .filter((t) => t.requests.length > 0),
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const accept = useCallback(async (request: PendingScheduledRequest) => {
+    setBusyId(request.id);
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      const uid = userData?.user?.id;
+      if (!uid) throw new Error('Inicia sesión');
+
+      const { data: vehicleRows } = await supabase
+        .from('vehicles')
+        .select('cost_per_km')
+        .eq('user_id', uid)
+        .eq('is_active', true)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      const costPerKm = vehicleRows?.[0]?.cost_per_km;
+
+      const distanceKm =
+        request.originLat != null && request.originLng != null && request.destinationLat != null && request.destinationLng != null
+          ? haversineKm(request.originLat, request.originLng, request.destinationLat, request.destinationLng)
+          : 5;
+      const estimate = calculatePrice({ distanceKm, passengerCount: 1, costPerKm });
+      const estimatedPriceCents = Math.round(estimate.passengerPrice * 100);
+      const depositAmountCents = reservationDepositCents(estimatedPriceCents);
+
+      const { data, error } = await supabase.functions.invoke('stripe-charge-deposit', {
+        body: { tripPassengerId: request.id, depositAmountCents },
+      });
+      const result = data as { paymentIntentId?: string; error?: string } | null;
+      if (error || !result?.paymentIntentId) {
+        throw new Error(result?.error ?? error?.message ?? 'No se pudo cobrar la fianza');
+      }
+
+      const { error: updateErr } = await supabase
+        .from('trip_passengers')
+        .update({ status: 'waiting_pickup', price: estimate.passengerPrice })
+        .eq('id', request.id);
+      if (updateErr) throw new Error(updateErr.message || 'No se pudo aceptar la reserva');
+
+      await reload();
+      return { ok: true as const };
+    } catch (err) {
+      return { ok: false as const, error: err instanceof Error ? err.message : 'No se pudo aceptar la reserva' };
+    } finally {
+      setBusyId(null);
+    }
+  }, [reload]);
+
+  const reject = useCallback(async (requestId: string) => {
+    setBusyId(requestId);
+    try {
+      await supabase.from('trip_passengers').update({ status: 'rejected' }).eq('id', requestId);
+      await reload();
+    } finally {
+      setBusyId(null);
+    }
+  }, [reload]);
+
+  const cancelTrip = useCallback(async (tripId: string) => {
+    setBusyId(tripId);
+    try {
+      const { data, error } = await supabase.functions.invoke('cancel-scheduled-trip', { body: { tripId } });
+      const result = data as { error?: string } | null;
+      if (error || result?.error) {
+        return { ok: false as const, error: result?.error ?? error?.message ?? 'No se pudo cancelar el viaje' };
+      }
+      await reload();
+      return { ok: true as const };
+    } finally {
+      setBusyId(null);
+    }
+  }, [reload]);
+
+  return { trips, loading, busyId, reload, accept, reject, cancelTrip };
+}

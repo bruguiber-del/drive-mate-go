@@ -7,6 +7,8 @@ import {
   CHILD_SEAT_SURCHARGE,
   STRIPE_FEE_PER_PASSENGER,
   MIN_PASSENGER_PRICE,
+  RESERVATION_DEPOSIT_CENTS,
+  reservationDepositCents,
 } from "./priceCalculator";
 
 describe("calculatePrice", () => {
@@ -190,5 +192,24 @@ describe("calculatePrice", () => {
     // que ya se cobra igual venga o no de una recogida puerta a puerta.
     expect(withoutDoorToDoor.extrasSurcharge).toBe(0);
     expect(withoutDoorToDoor.detourSurcharge).toBe(0.3);
+  });
+});
+
+describe("reservationDepositCents", () => {
+  it("caps the deposit at the fixed amount for a normal-priced trip", () => {
+    expect(reservationDepositCents(2000)).toBe(RESERVATION_DEPOSIT_CENTS);
+  });
+
+  it("never charges more than the trip itself costs on a short, cheap trip", () => {
+    expect(reservationDepositCents(300)).toBe(300);
+  });
+
+  it("matches the fixed amount exactly at the boundary", () => {
+    expect(reservationDepositCents(RESERVATION_DEPOSIT_CENTS)).toBe(RESERVATION_DEPOSIT_CENTS);
+  });
+
+  it("never goes negative for a zero or negative estimate", () => {
+    expect(reservationDepositCents(0)).toBe(0);
+    expect(reservationDepositCents(-50)).toBe(0);
   });
 });

@@ -4,6 +4,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { useWaypoints } from '@/hooks/useWaypoints';
 import type { SimulatedPassenger } from '@/hooks/usePassengerSimulation';
 import { SPOTIFY_JAM_LINK_STORAGE_KEY } from '@/hooks/useSpotifyJamLink';
+import { haversineKm } from '@/lib/geo';
 
 // €/km usado SOLO para calcular cuánto retener al aceptar a un pasajero —
 // deliberadamente más alto que el coste/km real (~0,226€, ver
@@ -59,11 +60,20 @@ interface UseTripLifecycleReturn {
   // Actions
   /** Crea (o reutiliza) la fila `trips` en cuanto el conductor se pone
    *  online, sin esperar al primer pasajero — necesario para que haya algo
-   *  que descubrir desde el minuto uno. */
-  ensureActiveTrip: () => Promise<string | null>;
+   *  que descubrir desde el minuto uno. Si se pasa `scheduledTripId`, reusa
+   *  esa fila `scheduled` ya existente (pasándola a `active`) en vez de
+   *  crear una nueva — así las reservas en firme que ya apuntan a ese
+   *  trip_id siguen enlazadas sin tener que re-engancharlas. */
+  ensureActiveTrip: (opts?: { scheduledTripId?: string }) => Promise<string | null>;
   /** Cancela la fila `trips` de "online sin pasajeros" al apagar el modo
    *  conductor — no hace nada si ya hubo un pasajero de verdad. */
   endOnlineSession: () => void;
+  /** Carga los pasajeros ya reservados en firme (status `waiting_pickup`,
+   *  fianza ya cobrada) de un viaje programado que se acaba de activar, y
+   *  los mete en el seguimiento del conductor igual que si acabara de
+   *  aceptarlos — sin ninguna acción extra suya. `onPassenger` es quien
+   *  realmente los añade (multiTrip.acceptPassenger, en Index.tsx). */
+  hydrateFirmBookings: (tripId: string, onPassenger: (passenger: SimulatedPassenger) => void) => Promise<void>;
   /** Confirma un emparejamiento real ya aceptado por el conductor, con el
    *  trip_id de verdad — ver useRealDriverSearch. */
   confirmRealMatch: (realTripId: string) => void;
@@ -116,11 +126,34 @@ export function useTripLifecycle({
   // online — no esperando al primer pasajero aceptado como antes — para que
   // haya algo que descubrir desde el minuto uno. Idempotente: si ya hay un
   // viaje activo, devuelve ese mismo id sin tocar nada.
-  const ensureActiveTrip = useCallback(async (): Promise<string | null> => {
+  const ensureActiveTrip = useCallback(async (opts?: { scheduledTripId?: string }): Promise<string | null> => {
     if (activeTripId) return activeTripId;
     const { data: userData } = await supabase.auth.getUser();
     const driverId = userData?.user?.id;
     if (!driverId) return null;
+
+    if (opts?.scheduledTripId) {
+      // Reutiliza la fila `scheduled` en vez de crear una nueva — las
+      // reservas en firme de trip_passengers ya apuntan a este trip_id, así
+      // que no hace falta re-engancharlas a ninguna parte.
+      const { data: updated, error: updateErr } = await supabase
+        .from('trips')
+        .update({ status: 'active' })
+        .eq('id', opts.scheduledTripId)
+        .eq('driver_id', driverId)
+        .eq('status', 'scheduled')
+        .select('id')
+        .maybeSingle();
+      if (!updateErr && updated?.id) {
+        setActiveTripRole('driver');
+        setActiveTripId(updated.id);
+        return updated.id;
+      }
+      // Si ya no estaba en 'scheduled' (otra pestaña, reintento, etc.), se
+      // cae al flujo normal de creación en vez de dejar al conductor sin
+      // viaje.
+    }
+
     // El Jam de Spotify se puede pegar sin tener el modo conductor
     // activo (SpotifyJamButton lo guarda en este dispositivo) — en
     // cuanto se crea el viaje de verdad, se copia solo, sin que el
@@ -141,6 +174,74 @@ export function useTripLifecycle({
     setActiveTripId(data.id);
     return data.id;
   }, [activeTripId]);
+
+  // ── hydrateFirmBookings ─────────────────────────────────────────────────────
+  // Pasajeros de un viaje programado que ya pagaron la fianza y están en
+  // 'waiting_pickup' antes incluso de que el conductor active el viaje —
+  // en cuanto se activa, aparecen ya aceptados, sin segunda confirmación.
+  const hydrateFirmBookings = useCallback(
+    async (tripId: string, onPassenger: (passenger: SimulatedPassenger) => void) => {
+      const { data: rows } = await supabase
+        .from('trip_passengers')
+        .select(
+          'id, passenger_id, passenger_name, origin_name, origin_lat, origin_lng, destination_name, destination_lat, destination_lng, price, is_friend',
+        )
+        .eq('trip_id', tripId)
+        .eq('status', 'waiting_pickup');
+
+      for (const row of rows ?? []) {
+        if (row.origin_lat == null || row.origin_lng == null || row.destination_lat == null || row.destination_lng == null) continue;
+
+        const tripDistanceKm = haversineKm(row.origin_lat, row.origin_lng, row.destination_lat, row.destination_lng);
+        const passenger: SimulatedPassenger = {
+          id: row.id,
+          name: row.passenger_name ?? 'Pasajero',
+          gender: 'women',
+          rating: 5,
+          origin: { lat: row.origin_lat, lng: row.origin_lng, name: row.origin_name ?? 'Punto de recogida' },
+          destination: { lat: row.destination_lat, lng: row.destination_lng, name: row.destination_name ?? 'Destino' },
+          detourMinutes: 0,
+          pickupDistance: '',
+          compensation: row.price ?? 0,
+          tripDistanceKm,
+          detourKm: 0,
+          routeTotalDurationS: 0,
+          acceptsPets: false,
+          hasChildSeat: false,
+          doorToDoor: true,
+          costPerKm: tripDistanceKm > 0 ? (row.price ?? 0) / tripDistanceKm : 0,
+          receipt: {
+            passengerPrice: row.price ?? 0,
+            totalCost: 0,
+            occupants: 2,
+            tripShare: 0,
+            detourCharge: 0,
+            extrasSurcharge: 0,
+            commissionAmount: 0,
+            driverCommissionShare: 0,
+            stripeFeeShare: 0,
+            driverStripeFeeShare: 0,
+          },
+          realRequestId: row.id,
+          realPassengerId: row.passenger_id ?? undefined,
+          isFriend: row.is_friend,
+        };
+
+        simToDbIdRef.current.set(passenger.id, row.id);
+        onPassenger(passenger);
+
+        // Retiene el cobro real igual que una aceptación normal (ver
+        // handleMatchAccept) — hasta ahora la retención de estos pasajeros
+        // no se había hecho, porque solo existía la fianza cobrada al
+        // reservar.
+        const holdAmountCents = Math.max(MIN_HOLD_AMOUNT_CENTS, Math.ceil(tripDistanceKm * HOLD_RATE_PER_KM * 100));
+        supabase.functions
+          .invoke('stripe-authorize-trip', { body: { tripPassengerId: row.id, holdAmountCents } })
+          .then(() => {}, () => {});
+      }
+    },
+    [],
+  );
 
   // ── endOnlineSession ────────────────────────────────────────────────────────
   // Al desactivar el modo conductor sin que nadie llegara a subirse, la
@@ -507,6 +608,7 @@ export function useTripLifecycle({
     meetingPoint,
     ensureActiveTrip,
     endOnlineSession,
+    hydrateFirmBookings,
     confirmRealMatch,
     handleMatchAccept,
     handlePickup,

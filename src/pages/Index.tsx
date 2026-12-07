@@ -59,6 +59,7 @@ import ActiveTripView from "@/components/ActiveTripView";
 import StopConfirmButtons from "@/components/StopConfirmButtons";
 import RatingModal from "@/components/RatingModal";
 import VehicleManager from "@/components/VehicleManager";
+import ScheduledRidesList from "@/components/ScheduledRidesList";
 
 // ── Hooks ─────────────────────────────────────────────────────────────────────
 import { useDriverTracking } from "@/hooks/useDriverTracking";
@@ -523,6 +524,11 @@ const Index = () => {
         // Antes de la hora se pregunta; a partir de la hora exacta ya no —
         // se arranca solo, como se pidió explícitamente.
         autoStart: hasTripStarted(upcomingRecurringTrip, new Date()),
+        // Para poder enlazar, al activar modo conductor, con cualquier
+        // ocurrencia ya materializada de este habitual que tenga reservas
+        // en firme — ver resolveScheduledTripId más abajo.
+        recurringTripId: upcomingRecurringTrip.id,
+        scheduledTripId: null as string | null,
       };
     }
     if (upcomingScheduledTrip) {
@@ -533,10 +539,40 @@ const Index = () => {
         lng: upcomingScheduledTrip.destinationLng,
         dismiss: () => dismissScheduledTrip(upcomingScheduledTrip.id),
         autoStart: hasScheduledTripStarted(upcomingScheduledTrip, new Date()),
+        recurringTripId: null as string | null,
+        // Un viaje puntual YA ES la fila `trips` (misma tabla, ver
+        // useScheduledTrips) — su id es directamente el que hay que reutilizar.
+        scheduledTripId: upcomingScheduledTrip.id,
       };
     }
     return null;
   }, [upcomingRecurringTrip, upcomingScheduledTrip, dismissRecurringTrip, dismissScheduledTrip]);
+
+  // Al activar modo conductor justo cuando hay un aviso de viaje
+  // programado/habitual en pantalla, resuelve qué fila `trips` concreta
+  // reutilizar (si hay alguna reserva en firme esperando) — si no hay
+  // ningún aviso, o es un habitual sin ninguna ocurrencia materializada
+  // todavía (nadie ha pedido plaza nunca), no hay nada que reutilizar.
+  const resolveScheduledTripId = useCallback(async (): Promise<string | undefined> => {
+    if (!upcomingTripOffer) return undefined;
+    if (upcomingTripOffer.scheduledTripId) return upcomingTripOffer.scheduledTripId;
+    if (upcomingTripOffer.recurringTripId) {
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      const startOfTomorrow = new Date(startOfToday);
+      startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
+      const { data } = await supabase
+        .from('trips')
+        .select('id')
+        .eq('recurring_trip_id', upcomingTripOffer.recurringTripId)
+        .eq('status', 'scheduled')
+        .gte('scheduled_at', startOfToday.toISOString())
+        .lt('scheduled_at', startOfTomorrow.toISOString())
+        .maybeSingle();
+      return data?.id;
+    }
+    return undefined;
+  }, [upcomingTripOffer]);
 
   // A la hora exacta, el viaje arranca solo — tanto si la app se abre
   // justo entonces (p. ej. al tocar la notificación push) como si ya
@@ -1347,9 +1383,16 @@ const Index = () => {
     setIsDriverMode(true);
     // Crea (o reutiliza) la fila `trips` de esta sesión ahora mismo, no al
     // aceptar al primer pasajero — para que un pasajero real pueda
-    // descubrirte desde el minuto uno.
-    trip.ensureActiveTrip().then((id) => {
-      if (id) setDriverOnlineTripId(id);
+    // descubrirte desde el minuto uno. Si hay una reserva programada en
+    // firme esperando a este viaje concreto, reutiliza esa misma fila (en
+    // vez de crear una nueva) y mete a esos pasajeros ya aceptados, sin
+    // que haga falta volver a confirmarlos.
+    const scheduledTripId = await resolveScheduledTripId();
+    trip.ensureActiveTrip(scheduledTripId ? { scheduledTripId } : undefined).then((id) => {
+      if (id) {
+        setDriverOnlineTripId(id);
+        if (scheduledTripId) trip.hydrateFirmBookings(id, multiTrip.acceptPassenger);
+      }
     });
     toast({
       title: "Modo conductor activado",
@@ -1361,7 +1404,7 @@ const Index = () => {
       setIsGroupMode(true);
       setShowGroupSheet(true);
     }
-  }, [vehicles.activeVehicle, toast, driverSim, trip, modals]);
+  }, [vehicles.activeVehicle, toast, driverSim, trip, modals, resolveScheduledTripId, multiTrip]);
 
   const handleGroupToggle = useCallback(() => {
     if (isGroupMode) {
@@ -2245,6 +2288,24 @@ const Index = () => {
                 </>
               )}
             </div>
+          </div>
+        )}
+
+        {/* Viajes programados/habituales que coinciden con este trayecto —
+            se reservan con antelación (fianza), a diferencia de la búsqueda
+            en tiempo real de justo arriba. */}
+        {driverSearchEnabled && nav.destinationCoords && (
+          <div
+            className="absolute left-3 right-3 z-20 flex justify-center pointer-events-none"
+            style={{ top: overlayTop(searchPhase === "searching" || searchPhase === "not_found" ? 168 : 112) }}
+          >
+            <ScheduledRidesList
+              enabled={driverSearchEnabled}
+              origin={realUserLocation ? { lat: realUserLocation[0], lng: realUserLocation[1], name: passengerTripSetup.originText || "Mi ubicación" } : null}
+              destination={nav.destinationCoords}
+              passengerName={profile?.fullName || "Pasajero"}
+              onTripStarted={handleDriverMatched}
+            />
           </div>
         )}
 

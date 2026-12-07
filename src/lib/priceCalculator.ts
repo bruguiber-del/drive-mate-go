@@ -48,6 +48,18 @@ export const COMMISSION = 0.12;              // 12% VIMATCH, sobre el tramo comp
 export const STRIPE_FEE_PER_PASSENGER = 0.6; // €, coste real por transacción, antes de repartir
 export const MIN_PASSENGER_PRICE = 0.6;      // €, suelo absoluto (Stripe exige ≥0,50€ por cargo)
 
+// Fianza de reserva de un viaje programado — se cobra de verdad (no una
+// retención) al aceptar una plaza con antelación, porque las retenciones de
+// Stripe caducan a los 7 días y una reserva puede pedirse con más margen
+// que eso. Nunca es mayor que el propio precio estimado del trayecto (ver
+// reservationDepositCents): en un viaje corto, la fianza es ese precio
+// entero, no más.
+export const RESERVATION_DEPOSIT_CENTS = 500; // 5€
+
+export function reservationDepositCents(estimatedPriceCents: number): number {
+  return Math.min(RESERVATION_DEPOSIT_CENTS, Math.max(0, Math.round(estimatedPriceCents)));
+}
+
 // Aportaciones fijas por extras — justificadas como reparto de un coste real
 // del conductor (material de protección, limpieza, amortización del
 // accesorio), nunca como un suplemento de tarifa comercial. La LOTT exige
