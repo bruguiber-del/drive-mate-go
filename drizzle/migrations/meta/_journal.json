@@ -246,6 +246,13 @@
       "when": 1796661344982,
       "tag": "0034_scheduled_trip_bookings_backend",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796662288743,
+      "tag": "0035_apply_scheduled_trip_accepts_passengers",
+      "breakpoints": true
     }
   ]
 }

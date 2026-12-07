@@ -291,6 +291,7 @@ export type Database = {
       }
       recurring_trips: {
         Row: {
+          accepts_passengers: boolean
           active: boolean
           created_at: string
           days_of_week: number[]
@@ -307,6 +308,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          accepts_passengers?: boolean
           active?: boolean
           created_at?: string
           days_of_week: number[]
@@ -322,6 +324,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          accepts_passengers?: boolean
           active?: boolean
           created_at?: string
           days_of_week?: number[]
@@ -595,6 +598,7 @@ export type Database = {
       }
       trips: {
         Row: {
+          accepts_passengers: boolean
           completed_at: string | null
           created_at: string
           destination_lat: number | null
@@ -624,6 +628,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          accepts_passengers?: boolean
           completed_at?: string | null
           created_at?: string
           destination_lat?: number | null
@@ -652,6 +657,7 @@ export type Database = {
           status?: string
         }
         Update: {
+          accepts_passengers?: boolean
           completed_at?: string | null
           created_at?: string
           destination_lat?: number | null
