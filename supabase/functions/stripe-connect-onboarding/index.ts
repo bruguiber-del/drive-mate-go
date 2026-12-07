@@ -50,33 +50,43 @@ Deno.serve(async (req) => {
 
   let accountId = profile?.stripe_connect_account_id ?? null;
 
-  // Solo se crea una vez — las siguientes veces que el conductor entre a
-  // "completar" o "revisar" su alta, se reutiliza la misma cuenta.
-  if (!accountId) {
-    const account = await stripe.accounts.create({
-      type: "express",
-      country: "ES",
-      email: user.email ?? undefined,
-      capabilities: {
-        transfers: { requested: true },
-      },
-      business_type: "individual",
+  // Sin este try/catch, un error de Stripe aquí (p.ej. la cuenta Connect
+  // mal configurada en el panel, o el país/tipo de negocio no habilitado
+  // en modo prueba) tiraba la función entera sin CORS en la respuesta — el
+  // cliente solo veía "Failed to send a request", sin ninguna pista de qué
+  // pasó de verdad (mismo caso ya resuelto en stripe-authorize-trip).
+  try {
+    // Solo se crea una vez — las siguientes veces que el conductor entre a
+    // "completar" o "revisar" su alta, se reutiliza la misma cuenta.
+    if (!accountId) {
+      const account = await stripe.accounts.create({
+        type: "express",
+        country: "ES",
+        email: user.email ?? undefined,
+        capabilities: {
+          transfers: { requested: true },
+        },
+        business_type: "individual",
+      });
+      accountId = account.id;
+      await admin
+        .from("profiles")
+        .update({ stripe_connect_account_id: accountId })
+        .eq("id", user.id);
+    }
+
+    const fallbackOrigin = req.headers.get("origin") ?? "https://vimatch.app";
+    const base = returnUrl ?? fallbackOrigin;
+    const accountLink = await stripe.accountLinks.create({
+      account: accountId,
+      refresh_url: base,
+      return_url: base,
+      type: "account_onboarding",
     });
-    accountId = account.id;
-    await admin
-      .from("profiles")
-      .update({ stripe_connect_account_id: accountId })
-      .eq("id", user.id);
+
+    return json({ url: accountLink.url });
+  } catch (err) {
+    const stripeErr = err as { message?: string };
+    return json({ error: stripeErr.message ?? "No se pudo preparar el alta de cobros en Stripe." }, 502);
   }
-
-  const fallbackOrigin = req.headers.get("origin") ?? "https://vimatch.app";
-  const base = returnUrl ?? fallbackOrigin;
-  const accountLink = await stripe.accountLinks.create({
-    account: accountId,
-    refresh_url: base,
-    return_url: base,
-    type: "account_onboarding",
-  });
-
-  return json({ url: accountLink.url });
 });

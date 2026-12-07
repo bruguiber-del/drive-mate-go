@@ -51,6 +51,15 @@ Deno.serve(async (req) => {
     return json({ error: "Todavía no has completado el alta de cobros en Stripe" }, 400);
   }
 
-  const link = await stripe.accounts.createLoginLink(accountId);
-  return json({ url: link.url });
+  // Sin este try/catch, un error de Stripe aquí tiraba la función entera
+  // sin CORS en la respuesta — el cliente solo veía "Failed to send a
+  // request", sin ninguna pista de qué pasó de verdad (mismo caso ya
+  // resuelto en stripe-authorize-trip).
+  try {
+    const link = await stripe.accounts.createLoginLink(accountId);
+    return json({ url: link.url });
+  } catch (err) {
+    const stripeErr = err as { message?: string };
+    return json({ error: stripeErr.message ?? "No se pudo abrir el panel de Stripe." }, 502);
+  }
 });

@@ -49,12 +49,21 @@ Deno.serve(async (req) => {
   const accountId = profile?.stripe_connect_account_id ?? null;
   if (!accountId) return json({ connected: false, onboarded: false });
 
-  const account = await stripe.accounts.retrieve(accountId);
-  const onboarded = !!account.details_submitted && !!account.payouts_enabled;
+  // Sin este try/catch, un error de Stripe aquí tiraba la función entera
+  // sin CORS en la respuesta — el cliente solo veía "Failed to send a
+  // request", sin ninguna pista de qué pasó de verdad (mismo caso ya
+  // resuelto en stripe-authorize-trip).
+  try {
+    const account = await stripe.accounts.retrieve(accountId);
+    const onboarded = !!account.details_submitted && !!account.payouts_enabled;
 
-  if (onboarded !== profile?.stripe_connect_onboarded) {
-    await admin.from("profiles").update({ stripe_connect_onboarded: onboarded }).eq("id", user.id);
+    if (onboarded !== profile?.stripe_connect_onboarded) {
+      await admin.from("profiles").update({ stripe_connect_onboarded: onboarded }).eq("id", user.id);
+    }
+
+    return json({ connected: true, onboarded });
+  } catch (err) {
+    const stripeErr = err as { message?: string };
+    return json({ error: stripeErr.message ?? "No se pudo comprobar el estado del alta en Stripe." }, 502);
   }
-
-  return json({ connected: true, onboarded });
 });

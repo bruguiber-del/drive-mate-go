@@ -80,7 +80,7 @@ const StripeConnectCard = () => {
         win?.close();
         toast({
           title: 'No se pudo abrir Stripe',
-          description: error?.message ?? 'Inténtalo de nuevo en un momento.',
+          description: data?.error ?? error?.message ?? 'Inténtalo de nuevo en un momento.',
           variant: 'destructive',
           duration: 3000,
         });
