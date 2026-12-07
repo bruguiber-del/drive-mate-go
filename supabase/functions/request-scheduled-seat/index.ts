@@ -108,10 +108,10 @@ Deno.serve(async (req) => {
   if (kind === "scheduled") {
     const { data: trip } = await admin
       .from("trips")
-      .select("id, driver_id, status, scheduled_at")
+      .select("id, driver_id, status, scheduled_at, accepts_passengers")
       .eq("id", id)
       .maybeSingle();
-    if (!trip || trip.status !== "scheduled" || !trip.scheduled_at) {
+    if (!trip || trip.status !== "scheduled" || !trip.scheduled_at || !trip.accepts_passengers) {
       return json({ error: "este viaje ya no está disponible" }, 404);
     }
     if (new Date(trip.scheduled_at).getTime() < now.getTime() - 5 * 60_000) {
@@ -123,10 +123,12 @@ Deno.serve(async (req) => {
     if (!occurrenceAt) return json({ error: "falta occurrenceAt" }, 400);
     const { data: template } = await admin
       .from("recurring_trips")
-      .select("id, user_id, active, departure_time, days_of_week, origin_name, origin_lat, origin_lng, destination_name, destination_lat, destination_lng")
+      .select("id, user_id, active, accepts_passengers, departure_time, days_of_week, origin_name, origin_lat, origin_lng, destination_name, destination_lat, destination_lng")
       .eq("id", id)
       .maybeSingle();
-    if (!template || !template.active) return json({ error: "este viaje habitual ya no está disponible" }, 404);
+    if (!template || !template.active || !template.accepts_passengers) {
+      return json({ error: "este viaje habitual ya no está disponible" }, 404);
+    }
     const occurrence = new Date(occurrenceAt);
     if (Number.isNaN(occurrence.getTime()) || !isValidOccurrence(template, occurrence, now)) {
       return json({ error: "esa fecha/hora ya no es válida para este viaje" }, 409);
@@ -145,6 +147,7 @@ Deno.serve(async (req) => {
         destination_name: template.destination_name,
         destination_lat: template.destination_lat,
         destination_lng: template.destination_lng,
+        accepts_passengers: template.accepts_passengers,
       })
       .select("id")
       .single();

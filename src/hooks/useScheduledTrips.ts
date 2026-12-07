@@ -11,6 +11,9 @@ export interface ScheduledTrip {
   originLng: number | null;
   /** ISO completo — fecha y hora concretas, a diferencia de un viaje habitual. */
   scheduledAt: string;
+  /** false = viaje solo para el conductor, nunca visible para pasajeros
+   *  (ver search-scheduled-trips). */
+  acceptsPassengers: boolean;
 }
 
 export interface NewScheduledTrip {
@@ -21,6 +24,7 @@ export interface NewScheduledTrip {
   originLat?: number | null;
   originLng?: number | null;
   scheduledAt: string;
+  acceptsPassengers?: boolean;
 }
 
 function rowToTrip(row: any): ScheduledTrip {
@@ -33,6 +37,7 @@ function rowToTrip(row: any): ScheduledTrip {
     originLat: row.origin_lat,
     originLng: row.origin_lng,
     scheduledAt: row.scheduled_at,
+    acceptsPassengers: row.accepts_passengers ?? true,
   };
 }
 
@@ -84,6 +89,7 @@ export function useScheduledTrips() {
       origin_name: trip.originName ?? null,
       origin_lat: trip.originLat ?? null,
       origin_lng: trip.originLng ?? null,
+      accepts_passengers: trip.acceptsPassengers ?? true,
     });
     if (error) throw new Error(error.message || 'No se pudo programar el viaje');
     await reload();
@@ -92,6 +98,12 @@ export function useScheduledTrips() {
   const cancelTrip = useCallback(async (id: string) => {
     setTrips((prev) => prev.filter((t) => t.id !== id));
     const { error } = await supabase.from('trips').update({ status: 'cancelled' }).eq('id', id);
+    if (error) await reload();
+  }, [reload]);
+
+  const toggleAcceptsPassengers = useCallback(async (id: string, acceptsPassengers: boolean) => {
+    setTrips((prev) => prev.map((t) => (t.id === id ? { ...t, acceptsPassengers } : t)));
+    const { error } = await supabase.from('trips').update({ accepts_passengers: acceptsPassengers }).eq('id', id);
     if (error) await reload();
   }, [reload]);
 
@@ -110,10 +122,11 @@ export function useScheduledTrips() {
       // el nuevo momento — si no, se quedaría marcado como "ya avisado"
       // del momento ANTERIOR y nunca llegaría el de la hora nueva.
       reminder_sent_at: null,
+      accepts_passengers: trip.acceptsPassengers ?? true,
     }).eq('id', id);
     if (error) throw new Error(error.message || 'No se pudo actualizar el viaje');
     await reload();
   }, [reload]);
 
-  return { trips, isAuthenticated, loading, addTrip, updateTrip, cancelTrip };
+  return { trips, isAuthenticated, loading, addTrip, updateTrip, cancelTrip, toggleAcceptsPassengers };
 }

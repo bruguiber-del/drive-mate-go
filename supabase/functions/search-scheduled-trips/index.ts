@@ -155,6 +155,7 @@ Deno.serve(async (req) => {
       .from("trips")
       .select("id, driver_id, origin_name, origin_lat, origin_lng, destination_name, destination_lat, destination_lng, scheduled_at")
       .eq("status", "scheduled")
+      .eq("accepts_passengers", true)
       .is("recurring_trip_id", null)
       .not("scheduled_at", "is", null)
       .gte("scheduled_at", now.toISOString())
@@ -162,7 +163,8 @@ Deno.serve(async (req) => {
     admin
       .from("recurring_trips")
       .select("id, user_id, origin_name, origin_lat, origin_lng, destination_name, destination_lat, destination_lng, departure_time, days_of_week, active")
-      .eq("active", true),
+      .eq("active", true)
+      .eq("accepts_passengers", true),
   ]);
 
   const candidates: Candidate[] = [];

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Trash2, Pencil, Clock, MapPin, Navigation, LocateFixed, Loader2, Repeat, CalendarDays } from 'lucide-react';
+import { Plus, Trash2, Pencil, Clock, MapPin, Navigation, LocateFixed, Loader2, Repeat, CalendarDays, Users, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/components/ui/use-toast';
@@ -84,6 +84,10 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
   );
   const [origin, setOrigin] = useState<PickedPlace | null>(null);
   const [locatingOrigin, setLocatingOrigin] = useState(false);
+  // Por defecto se acepta compartir coche — algunos conductores quieren
+  // programar un viaje solo para ellos, sin que ningún pasajero lo vea ni
+  // pueda pedir plaza en él.
+  const [acceptsPassengers, setAcceptsPassengers] = useState(true);
   const [saving, setSaving] = useState(false);
   // null = formulario para AÑADIR un viaje nuevo; con valor = editando uno
   // ya guardado (antes solo se podía borrar y volver a crearlo entero para
@@ -128,6 +132,7 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
       currentDestination ? { name: currentDestination.name, lat: currentDestination.lat, lng: currentDestination.lng } : null,
     );
     setOrigin(null);
+    setAcceptsPassengers(true);
     setEditing(null);
     setShowForm(false);
   };
@@ -139,6 +144,7 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
     setTime(t.departureTime);
     setDestination({ name: t.destinationName, lat: t.destinationLat, lng: t.destinationLng });
     setOrigin(t.originName && t.originLat != null && t.originLng != null ? { name: t.originName, lat: t.originLat, lng: t.originLng } : null);
+    setAcceptsPassengers(t.acceptsPassengers);
     setShowForm(true);
   };
 
@@ -148,6 +154,7 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
     setOnceAt(toLocalDatetimeValue(new Date(t.scheduledAt)));
     setDestination({ name: t.destinationName, lat: t.destinationLat, lng: t.destinationLng });
     setOrigin(t.originName && t.originLat != null && t.originLng != null ? { name: t.originName, lat: t.originLat, lng: t.originLng } : null);
+    setAcceptsPassengers(t.acceptsPassengers);
     setShowForm(true);
   };
 
@@ -164,6 +171,7 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
           destinationLng: destination.lng,
           departureTime: time,
           daysOfWeek: days,
+          acceptsPassengers,
           ...(origin ? { originName: origin.name, originLat: origin.lat, originLng: origin.lng } : {}),
         };
         if (editing?.kind === 'weekly') {
@@ -179,6 +187,7 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
           destinationLat: destination.lat,
           destinationLng: destination.lng,
           scheduledAt: new Date(onceAt).toISOString(),
+          acceptsPassengers,
           ...(origin ? { originName: origin.name, originLat: origin.lat, originLng: origin.lng } : {}),
         };
         if (editing?.kind === 'once') {
@@ -240,6 +249,13 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
                               <Navigation className="w-3 h-3 shrink-0" />
                               {t.originName ?? 'Desde tu ubicación en ese momento'}
                             </p>
+                            <p className="text-[11px] mt-0.5 flex items-center gap-1 text-muted-foreground">
+                              {t.acceptsPassengers ? (
+                                <><Users className="w-3 h-3 shrink-0" /> Acepta pasajeros</>
+                              ) : (
+                                <><Lock className="w-3 h-3 shrink-0" /> Solo para ti</>
+                              )}
+                            </p>
                           </div>
                           <div className="flex flex-col items-end gap-2 shrink-0">
                             <div className="flex items-center gap-1.5">
@@ -261,6 +277,29 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
                                   className={cn(
                                     'absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform',
                                     t.active ? 'translate-x-[18px]' : 'translate-x-0.5',
+                                  )}
+                                />
+                              </button>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[10px] font-medium text-muted-foreground">
+                                {t.acceptsPassengers ? 'Con plazas' : 'Solo yo'}
+                              </span>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={t.acceptsPassengers}
+                                aria-label={t.acceptsPassengers ? 'Dejar de aceptar pasajeros' : 'Aceptar pasajeros'}
+                                onClick={() => recurring.toggleAcceptsPassengers(t.id, !t.acceptsPassengers)}
+                                className={cn(
+                                  'w-9 h-5 rounded-full transition-colors relative shrink-0',
+                                  t.acceptsPassengers ? 'bg-primary' : 'bg-muted-foreground/30',
+                                )}
+                              >
+                                <span
+                                  className={cn(
+                                    'absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform',
+                                    t.acceptsPassengers ? 'translate-x-[18px]' : 'translate-x-0.5',
                                   )}
                                 />
                               </button>
@@ -297,14 +336,46 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
                               <Navigation className="w-3 h-3 shrink-0" />
                               {t.originName ?? 'Desde tu ubicación en ese momento'}
                             </p>
+                            <p className="text-[11px] mt-0.5 flex items-center gap-1 text-muted-foreground">
+                              {t.acceptsPassengers ? (
+                                <><Users className="w-3 h-3 shrink-0" /> Acepta pasajeros</>
+                              ) : (
+                                <><Lock className="w-3 h-3 shrink-0" /> Solo para ti</>
+                              )}
+                            </p>
                           </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <Button variant="ghost" size="icon-sm" className="h-6 w-6" onClick={() => openEditScheduled(t)} aria-label="Editar viaje">
-                              <Pencil className="w-3.5 h-3.5 text-muted-foreground" />
-                            </Button>
-                            <Button variant="ghost" size="icon-sm" className="h-6 w-6" onClick={() => scheduled.cancelTrip(t.id)} aria-label="Cancelar viaje">
-                              <Trash2 className="w-3.5 h-3.5 text-destructive" />
-                            </Button>
+                          <div className="flex flex-col items-end gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[10px] font-medium text-muted-foreground">
+                                {t.acceptsPassengers ? 'Con plazas' : 'Solo yo'}
+                              </span>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={t.acceptsPassengers}
+                                aria-label={t.acceptsPassengers ? 'Dejar de aceptar pasajeros' : 'Aceptar pasajeros'}
+                                onClick={() => scheduled.toggleAcceptsPassengers(t.id, !t.acceptsPassengers)}
+                                className={cn(
+                                  'w-9 h-5 rounded-full transition-colors relative shrink-0',
+                                  t.acceptsPassengers ? 'bg-primary' : 'bg-muted-foreground/30',
+                                )}
+                              >
+                                <span
+                                  className={cn(
+                                    'absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform',
+                                    t.acceptsPassengers ? 'translate-x-[18px]' : 'translate-x-0.5',
+                                  )}
+                                />
+                              </button>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Button variant="ghost" size="icon-sm" className="h-6 w-6" onClick={() => openEditScheduled(t)} aria-label="Editar viaje">
+                                <Pencil className="w-3.5 h-3.5 text-muted-foreground" />
+                              </Button>
+                              <Button variant="ghost" size="icon-sm" className="h-6 w-6" onClick={() => scheduled.cancelTrip(t.id)} aria-label="Cancelar viaje">
+                                <Trash2 className="w-3.5 h-3.5 text-destructive" />
+                              </Button>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -459,6 +530,38 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
                         Si no eliges nada, se recoge desde donde estés en ese momento.
                       </p>
                     )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 glass rounded-lg px-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-foreground flex items-center gap-1.5">
+                        {acceptsPassengers ? <Users className="w-3.5 h-3.5 shrink-0" /> : <Lock className="w-3.5 h-3.5 shrink-0" />}
+                        Aceptar pasajeros
+                      </p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {acceptsPassengers
+                          ? 'Otros podrán verlo y pedir plaza, como en BlaBlaCar.'
+                          : 'Viaje solo para ti — nadie lo verá ni podrá pedir plaza.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={acceptsPassengers}
+                      aria-label={acceptsPassengers ? 'Dejar de aceptar pasajeros' : 'Aceptar pasajeros'}
+                      onClick={() => setAcceptsPassengers((v) => !v)}
+                      className={cn(
+                        'w-9 h-5 rounded-full transition-colors relative shrink-0',
+                        acceptsPassengers ? 'bg-primary' : 'bg-muted-foreground/30',
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'absolute top-0.5 w-4 h-4 rounded-full bg-white transition-transform',
+                          acceptsPassengers ? 'translate-x-[18px]' : 'translate-x-0.5',
+                        )}
+                      />
+                    </button>
                   </div>
 
                   <div className="flex gap-2 pt-1">

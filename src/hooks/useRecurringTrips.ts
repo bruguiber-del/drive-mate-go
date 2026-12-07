@@ -15,6 +15,10 @@ export interface RecurringTrip {
   /** 0 = domingo .. 6 = sábado */
   daysOfWeek: number[];
   active: boolean;
+  /** false = viaje solo para el conductor, nunca visible para pasajeros
+   *  (ver search-scheduled-trips) — algunos quieren programar su viaje sin
+   *  compartir coche, otros sí quieren aceptar pasajeros en él. */
+  acceptsPassengers: boolean;
 }
 
 export interface NewRecurringTrip {
@@ -26,6 +30,7 @@ export interface NewRecurringTrip {
   originLng?: number | null;
   departureTime: string;
   daysOfWeek: number[];
+  acceptsPassengers?: boolean;
 }
 
 function rowToTrip(row: any): RecurringTrip {
@@ -40,6 +45,7 @@ function rowToTrip(row: any): RecurringTrip {
     departureTime: row.departure_time,
     daysOfWeek: row.days_of_week ?? [],
     active: row.active,
+    acceptsPassengers: row.accepts_passengers ?? true,
   };
 }
 
@@ -85,6 +91,7 @@ export function useRecurringTrips() {
       origin_lng: trip.originLng ?? null,
       departure_time: trip.departureTime,
       days_of_week: trip.daysOfWeek,
+      accepts_passengers: trip.acceptsPassengers ?? true,
     });
     // El error de Supabase no es un Error normal (es un objeto plano con
     // .message) — lanzarlo tal cual hacía que el "instanceof Error" de quien
@@ -100,6 +107,12 @@ export function useRecurringTrips() {
     if (error) await reload();
   }, [reload]);
 
+  const toggleAcceptsPassengers = useCallback(async (id: string, acceptsPassengers: boolean) => {
+    setTrips((prev) => prev.map((t) => (t.id === id ? { ...t, acceptsPassengers } : t)));
+    const { error } = await supabase.from('recurring_trips').update({ accepts_passengers: acceptsPassengers }).eq('id', id);
+    if (error) await reload();
+  }, [reload]);
+
   // Antes solo se podía borrar y crear de cero para cambiar cualquier cosa
   // (destino, hora, días...) de un viaje ya guardado.
   const updateTrip = useCallback(async (id: string, trip: NewRecurringTrip) => {
@@ -112,6 +125,7 @@ export function useRecurringTrips() {
       origin_lng: trip.originLng ?? null,
       departure_time: trip.departureTime,
       days_of_week: trip.daysOfWeek,
+      accepts_passengers: trip.acceptsPassengers ?? true,
     }).eq('id', id);
     if (error) throw new Error(error.message || 'No se pudo actualizar el viaje habitual');
     await reload();
@@ -123,5 +137,5 @@ export function useRecurringTrips() {
     if (error) await reload();
   }, [reload]);
 
-  return { trips, isAuthenticated, loading, addTrip, updateTrip, toggleActive, removeTrip };
+  return { trips, isAuthenticated, loading, addTrip, updateTrip, toggleActive, toggleAcceptsPassengers, removeTrip };
 }
