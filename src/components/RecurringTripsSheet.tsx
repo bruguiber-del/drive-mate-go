@@ -248,7 +248,11 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
 
   return (
     <Drawer open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DrawerContent className="max-h-[85vh] bg-background border-border">
+      {/* h fija (no max-h): que ocupe toda la pantalla y el contenido quede
+          arriba, en vez de un sheet que se encoge a su contenido y deja
+          medio mapa visible por encima (como pasaba con los resultados de
+          búsqueda, que son cortos). */}
+      <DrawerContent className="h-[92vh] bg-background border-border">
         <div className="overflow-y-auto px-4 pb-6">
           <DrawerHeader className="px-0 pt-2 pb-3">
             {role !== null && (
