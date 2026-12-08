@@ -1,13 +1,17 @@
-// Viajes programados (puntuales o habituales) que coinciden con la ruta y
-// hora que busca un pasajero — búsqueda explícita desde "Programar viaje"
-// → Pasajero (ya no se dispara sola desde el buscador en vivo).
+// Viajes programados (puntuales o habituales) que coinciden con la ruta que
+// busca un pasajero, dentro del horizonte de reserva (72h) — búsqueda
+// explícita desde "Programar viaje" → Pasajero (ya no se dispara sola desde
+// el buscador en vivo). La hora deseada NO excluye resultados — un viaje
+// con la ruta correcta se enseña aunque su horario no coincida — solo
+// decide el ORDEN (ver matchTier): primero ruta exacta (origen y destino
+// sin desvío), luego las combinaciones donde además coincide el horario,
+// luego el resto por cercanía.
 //
 // Recibe: { originLat, originLng, destLat, destLng, desiredAt (ISO),
 // toleranceMinutes, includeDetour }. Devuelve una lista de candidatos:
-// { kind, id, recurringTripId, driverName, driverRating, originName,
-// destinationName, departureAt, estimatedPriceCents, detourKm,
-// matchedPickupName, matchedDropoffName }, ordenada por cercanía combinada
-// de recogida + bajada.
+// { kind, id, recurringTripId, driverName, driverAvatarUrl, driverRating,
+// originName, destinationName, departureAt, estimatedPriceCents, detourKm,
+// matchedPickupName, matchedDropoffName, timeMatch }, ya ordenada.
 //
 // Búsqueda abierta a cualquier usuario autenticado (como ya se puede
 // "descubrir" un viaje activo hoy, sin relación previa con el conductor) —
@@ -91,28 +95,29 @@ function madridWallClockToUtc(dateKey: string, hh: number, mm: number): Date {
 }
 
 /** Ocurrencia de una plantilla habitual más cercana a `desiredAt`, dentro
- *  de ±toleranceMs Y dentro del horizonte de reserva de 72h desde ahora —
- *  o null si no hay ninguna. */
+ *  del horizonte de reserva de 72h desde ahora — o null si no hay ninguna.
+ *  No descarta por hora: la hora deseada solo decide CUÁL ocurrencia (de
+ *  entre varias posibles del mismo habitual) es "la" candidata y, más
+ *  adelante, si cuenta como "coincide en horario" para el orden — un
+ *  habitual que sale todos los días a las 9:20 debe seguir apareciendo
+ *  aunque se busque para las 15:00. */
 function closestOccurrence(
   trip: { days_of_week: number[]; departure_time: string },
   desiredAt: Date,
-  toleranceMs: number,
   now: Date,
 ): Date | null {
   const [h, m] = trip.departure_time.split(":").map(Number);
   if (Number.isNaN(h) || Number.isNaN(m)) return null;
+  const horizonStart = now.getTime() - 5 * 60_000;
   const horizonEnd = now.getTime() + HORIZON_MS;
-  const windowStart = Math.max(desiredAt.getTime() - toleranceMs, now.getTime() - 5 * 60_000);
-  const windowEnd = Math.min(desiredAt.getTime() + toleranceMs, horizonEnd);
-  if (windowStart > windowEnd) return null;
   let best: Date | null = null;
   for (let dayOffset = -1; dayOffset <= 9; dayOffset++) {
-    const probe = new Date(windowStart + dayOffset * 86_400_000);
+    const probe = new Date(horizonStart + dayOffset * 86_400_000);
     const dateKey = madridDateKey(probe);
     const dow = new Date(`${dateKey}T00:00:00Z`).getUTCDay();
     if (!trip.days_of_week.includes(dow)) continue;
     const occurrence = madridWallClockToUtc(dateKey, h, m);
-    if (occurrence.getTime() < windowStart || occurrence.getTime() > windowEnd) continue;
+    if (occurrence.getTime() < horizonStart || occurrence.getTime() > horizonEnd) continue;
     if (!best || Math.abs(occurrence.getTime() - desiredAt.getTime()) < Math.abs(best.getTime() - desiredAt.getTime())) {
       best = occurrence;
     }
@@ -158,6 +163,10 @@ interface RouteMatch {
   detourKm: number;
   matchedPickupName: string | null;
   matchedDropoffName: string | null;
+  /** Punto de recogida dentro del radio normal (sin desvío). */
+  originMatch: boolean;
+  /** Punto de bajada dentro del radio normal (sin desvío). */
+  destMatch: boolean;
 }
 
 /** Empareja el origen/destino que busca un pasajero contra la ruta de un
@@ -222,7 +231,7 @@ function matchRoute(
   const matchedDropoffName = routePoints[dropoffIdx].name;
 
   if (pickupOk && dropoffOk) {
-    return { pickupDistKm, dropoffDistKm, routeDistanceKm, detourKm: 0, matchedPickupName, matchedDropoffName };
+    return { pickupDistKm, dropoffDistKm, routeDistanceKm, detourKm: 0, matchedPickupName, matchedDropoffName, originMatch: true, destMatch: true };
   }
 
   if (!acceptsDetour) return null;
@@ -231,7 +240,22 @@ function matchRoute(
   const detourKm = 2 * (pickupExtraKm + dropoffExtraKm);
   if (detourKm <= 0 || detourKm > maxDetourKm) return null;
 
-  return { pickupDistKm, dropoffDistKm, routeDistanceKm, detourKm, matchedPickupName, matchedDropoffName };
+  return { pickupDistKm, dropoffDistKm, routeDistanceKm, detourKm, matchedPickupName, matchedDropoffName, originMatch: pickupOk, destMatch: dropoffOk };
+}
+
+/** Orden de preferencia pedido por el usuario: primero ruta exacta (origen
+ *  Y destino sin desvío, da igual la hora); luego las dos combinaciones
+ *  donde falta una de las dos pero coincide el horario; luego el resto,
+ *  de más a menos cercano. Todo lo que llega aquí ya es "viable" (pasó
+ *  matchRoute) — esto solo decide el ORDEN, nunca excluye un resultado. */
+function matchTier(originMatch: boolean, destMatch: boolean, timeMatch: boolean): number {
+  if (originMatch && destMatch) return 1;
+  if (destMatch && timeMatch) return 2;
+  if (originMatch && timeMatch) return 3;
+  if (destMatch) return 4;
+  if (originMatch) return 5;
+  if (timeMatch) return 6;
+  return 7;
 }
 
 interface Candidate {
@@ -283,8 +307,12 @@ Deno.serve(async (req) => {
   if (!userData?.user) return json({ error: "no autenticado" }, 401);
 
   const now = new Date();
-  const windowStartIso = new Date(Math.max(desiredAt.getTime() - toleranceMs, now.getTime() - 5 * 60_000)).toISOString();
-  const windowEndIso = new Date(Math.min(desiredAt.getTime() + toleranceMs, now.getTime() + HORIZON_MS)).toISOString();
+  // Horizonte de reserva completo (72h), sin recortar por desiredAt — la
+  // hora deseada ya no excluye resultados, solo decide el orden más abajo
+  // (ver matchTier). Antes esto dejaba fuera viajes reales solo porque su
+  // hora no coincidía con la buscada.
+  const horizonStartIso = new Date(now.getTime() - 5 * 60_000).toISOString();
+  const horizonEndIso = new Date(now.getTime() + HORIZON_MS).toISOString();
 
   const [{ data: scheduledRows }, { data: recurringRows }] = await Promise.all([
     admin
@@ -294,8 +322,8 @@ Deno.serve(async (req) => {
       .eq("accepts_passengers", true)
       .is("recurring_trip_id", null)
       .not("scheduled_at", "is", null)
-      .gte("scheduled_at", windowStartIso)
-      .lte("scheduled_at", windowEndIso),
+      .gte("scheduled_at", horizonStartIso)
+      .lte("scheduled_at", horizonEndIso),
     admin
       .from("recurring_trips")
       .select("id, user_id, origin_name, origin_lat, origin_lng, destination_name, destination_lat, destination_lng, departure_time, days_of_week, active, stops")
@@ -324,7 +352,7 @@ Deno.serve(async (req) => {
   }
 
   for (const t of recurringRows ?? []) {
-    const occurrence = closestOccurrence(t, desiredAt, toleranceMs, now);
+    const occurrence = closestOccurrence(t, desiredAt, now);
     if (!occurrence) continue;
     candidates.push({
       kind: "recurring",
@@ -344,7 +372,7 @@ Deno.serve(async (req) => {
 
   const driverIds = [...new Set(candidates.map((c) => c.driverId))];
   const { data: profiles } = driverIds.length
-    ? await admin.from("profiles").select("id, full_name, average_rating, accepts_detour_passengers, max_detour_km").in("id", driverIds)
+    ? await admin.from("profiles").select("id, full_name, avatar_url, average_rating, accepts_detour_passengers, max_detour_km").in("id", driverIds)
     : { data: [] };
   const profileById = new Map((profiles ?? []).map((p) => [p.id, p]));
 
@@ -364,11 +392,13 @@ Deno.serve(async (req) => {
         profile?.max_detour_km ?? 0,
       );
       if (!match) return null;
+      const timeMatch = Math.abs(new Date(c.departureAt).getTime() - desiredAt.getTime()) <= toleranceMs;
       return {
         kind: c.kind,
         id: c.id,
         recurringTripId: c.recurringTripId,
         driverName: profile?.full_name ?? "Conductor",
+        driverAvatarUrl: profile?.avatar_url ?? null,
         driverRating: profile?.average_rating ?? 5,
         originName: c.originName,
         destinationName: c.destinationName ?? "",
@@ -381,12 +411,22 @@ Deno.serve(async (req) => {
         detourKm: Math.round(match.detourKm * 10) / 10,
         matchedPickupName: match.matchedPickupName,
         matchedDropoffName: match.matchedDropoffName,
+        timeMatch,
+        tier: matchTier(match.originMatch, match.destMatch, timeMatch),
         sortDistanceKm: match.pickupDistKm + match.dropoffDistKm,
       };
     })
     .filter((r): r is NonNullable<typeof r> => r !== null);
 
-  result.sort((a, b) => a.sortDistanceKm - b.sortDistanceKm || new Date(a.departureAt).getTime() - new Date(b.departureAt).getTime());
+  // Orden de preferencia (ver matchTier) y, dentro del mismo nivel, lo más
+  // cercano en recogida+bajada y luego en hora — nunca al revés: la hora
+  // ya no decide qué entra, solo desempata dentro de cada nivel.
+  result.sort(
+    (a, b) =>
+      a.tier - b.tier ||
+      a.sortDistanceKm - b.sortDistanceKm ||
+      Math.abs(new Date(a.departureAt).getTime() - desiredAt.getTime()) - Math.abs(new Date(b.departureAt).getTime() - desiredAt.getTime()),
+  );
 
-  return json({ trips: result.map(({ sortDistanceKm, ...r }) => r) });
+  return json({ trips: result.map(({ tier, sortDistanceKm, ...r }) => r) });
 });

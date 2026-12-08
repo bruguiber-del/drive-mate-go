@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Loader2, Clock, MapPin, LocateFixed, ChevronDown, ChevronUp, Search, ArrowLeft, ArrowRight } from 'lucide-react';
+import { Loader2, Clock, MapPin, LocateFixed, ChevronDown, ChevronUp, Search, ArrowLeft, ArrowRight, Star, User, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/components/ui/use-toast';
 import { MAPBOX_TOKEN } from '@/lib/mapboxConfig';
@@ -185,27 +186,50 @@ const ScheduledRideSearchPanel = ({ currentLocation, passengerName, myBookings }
         )}
 
         {!loading && rides.length > 0 && (
-          <div className="space-y-1.5">
+          <div className="space-y-2.5">
             {rides.map((r) => (
-              <div key={`${r.kind}-${r.id}-${r.departureAt}`} className="glass-strong rounded-xl p-2.5 flex items-center gap-2">
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-foreground truncate">{r.driverName}</p>
-                  <p className="text-[11px] text-muted-foreground flex items-center gap-1">
-                    <Clock className="w-3 h-3 shrink-0" />
-                    {formatDepartureAt(r.departureAt)} · {(r.estimatedPriceCents / 100).toFixed(2)}€
-                  </p>
-                  {r.detourKm > 0 && (
-                    <p className="text-[11px] text-amber-500 truncate">
-                      Desvío +{r.detourKm.toFixed(1)}km
-                      {r.matchedPickupName ? ` · recogida en ${r.matchedPickupName}` : ''}
-                      {r.matchedDropoffName ? ` · te deja en ${r.matchedDropoffName}` : ''}
+              <div key={`${r.kind}-${r.id}-${r.departureAt}`} className="glass-strong rounded-2xl p-4 space-y-3">
+                <div className="flex items-center gap-3">
+                  <Avatar className="w-14 h-14 shrink-0">
+                    {r.driverAvatarUrl && <AvatarImage src={r.driverAvatarUrl} alt={r.driverName} />}
+                    <AvatarFallback className="bg-primary/20">
+                      <User className="w-7 h-7 text-primary" />
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-base font-semibold text-foreground truncate">{r.driverName}</p>
+                    <p className="text-xs text-muted-foreground flex items-center gap-1">
+                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                      {r.driverRating.toFixed(1)}
                     </p>
+                  </div>
+                  <p className="text-lg font-bold text-foreground shrink-0">{(r.estimatedPriceCents / 100).toFixed(2)}€</p>
+                </div>
+
+                <div className="flex items-center gap-1.5 text-sm text-foreground">
+                  <Clock className="w-4 h-4 shrink-0 text-muted-foreground" />
+                  {formatDepartureAt(r.departureAt)}
+                  {r.timeMatch ? (
+                    <span className="flex items-center gap-1 text-[11px] text-success ml-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Coincide con tu horario
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-muted-foreground ml-1">Horario distinto al buscado</span>
                   )}
                 </div>
+
+                {r.detourKm > 0 && (
+                  <p className="text-xs text-amber-500">
+                    Desvío +{r.detourKm.toFixed(1)}km
+                    {r.matchedPickupName ? ` · recogida en ${r.matchedPickupName}` : ''}
+                    {r.matchedDropoffName ? ` · te deja en ${r.matchedDropoffName}` : ''}
+                  </p>
+                )}
+
                 <Button
                   variant="driver"
-                  size="sm"
-                  className="h-7 text-[11px] px-2.5 shrink-0"
+                  className="w-full"
                   disabled={myBookings.requesting}
                   onClick={() => handleRequest(r)}
                 >

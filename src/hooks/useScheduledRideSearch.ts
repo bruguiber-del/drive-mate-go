@@ -7,6 +7,7 @@ export interface ScheduledRideCandidate {
   id: string;
   recurringTripId: string | null;
   driverName: string;
+  driverAvatarUrl: string | null;
   driverRating: number;
   originName: string | null;
   destinationName: string;
@@ -22,6 +23,10 @@ export interface ScheduledRideCandidate {
   detourKm: number;
   matchedPickupName: string | null;
   matchedDropoffName: string | null;
+  /** true si el horario de este viaje cae dentro de la tolerancia buscada
+   *  — ya no decide si aparece (search-scheduled-trips ya no excluye por
+   *  hora), solo se usa para mostrarlo o no como "coincide en horario". */
+  timeMatch: boolean;
 }
 
 export interface ScheduledRideSearchOptions {
