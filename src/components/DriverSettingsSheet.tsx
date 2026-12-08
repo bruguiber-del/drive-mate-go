@@ -1,5 +1,5 @@
-import { useState, useCallback, useMemo } from 'react';
-import { Users, Timer, PawPrint, Baby, MapPin, User, Euro, Save, Info, CalendarClock, ChevronRight, Heart, Share2, Copy, Loader2 } from 'lucide-react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
+import { Users, Timer, PawPrint, Baby, MapPin, User, Euro, Save, Info, CalendarClock, ChevronRight, Heart, Share2, Copy, Loader2, Signpost } from 'lucide-react';
 import { Clipboard } from '@capacitor/clipboard';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -138,10 +138,39 @@ const DriverSettingsSheet = ({ isOpen, onClose, onSave, initialSettings, costPer
     initialSettings?.genderPreference ?? 'none',
   );
 
+  // Ajustes de desvío pagado — a diferencia del resto de este panel (solo
+  // en este dispositivo, vía useDriverSettings/localStorage), estos dos
+  // los lee search-scheduled-trips en el servidor, así que viven en
+  // profiles y se cargan/guardan directo contra Supabase.
+  const [acceptsDetourPassengers, setAcceptsDetourPassengers] = useState(false);
+  const [maxDetourKm, setMaxDetourKm] = useState(10);
+  useEffect(() => {
+    if (!isOpen) return;
+    (async () => {
+      const { data: userData } = await supabase.auth.getUser();
+      const uid = userData?.user?.id;
+      if (!uid) return;
+      const { data } = await supabase.from('profiles').select('accepts_detour_passengers, max_detour_km').eq('id', uid).maybeSingle();
+      if (data) {
+        setAcceptsDetourPassengers(data.accepts_detour_passengers ?? false);
+        setMaxDetourKm(data.max_detour_km ?? 10);
+      }
+    })();
+  }, [isOpen]);
+
   const handleSave = useCallback(() => {
     onSave({ seats, maxDetour, doorToDoor, acceptsPets, hasChildSeat, genderPreference });
+    (async () => {
+      const { data: userData } = await supabase.auth.getUser();
+      const uid = userData?.user?.id;
+      if (!uid) return;
+      await supabase
+        .from('profiles')
+        .update({ accepts_detour_passengers: acceptsDetourPassengers, max_detour_km: maxDetourKm })
+        .eq('id', uid);
+    })();
     onClose();
-  }, [seats, maxDetour, doorToDoor, acceptsPets, hasChildSeat, genderPreference, onSave, onClose]);
+  }, [seats, maxDetour, doorToDoor, acceptsPets, hasChildSeat, genderPreference, acceptsDetourPassengers, maxDetourKm, onSave, onClose]);
 
   // Rango real (trayecto corto ~5km / largo ~20km), con los extras que
   // tengas marcados ya sumados — antes era un "4 - 8€" fijo sin relación
@@ -356,6 +385,48 @@ const DriverSettingsSheet = ({ isOpen, onClose, onSave, initialSettings, costPer
                 No lleva ninguna tarifa fija: si recoger o dejar exactamente en la puerta te desvía
                 de tu ruta, esos km de más se cobran igual que cualquier otro desvío, ni más ni menos.
               </p>
+            </div>
+          )}
+
+          <button
+            onClick={() => setAcceptsDetourPassengers(!acceptsDetourPassengers)}
+            className={cn(
+              "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl mb-1.5 transition-all",
+              acceptsDetourPassengers
+                ? "bg-primary/10 border border-primary/30"
+                : "bg-muted/50 border border-transparent"
+            )}
+          >
+            <Signpost className={cn("w-4 h-4 shrink-0", acceptsDetourPassengers ? "text-primary" : "text-muted-foreground")} />
+            <div className="flex-1 text-left min-w-0">
+              <p className="text-sm font-medium text-foreground leading-tight">Aceptar pasajeros fuera de ruta</p>
+              <p className="text-[11px] text-muted-foreground">
+                En viajes programados: te paga el km extra real del desvío, sin margen
+              </p>
+            </div>
+            <div className={cn(
+              "w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all",
+              acceptsDetourPassengers ? "border-primary bg-primary" : "border-muted-foreground/40"
+            )}>
+              {acceptsDetourPassengers && <div className="w-2.5 h-2.5 bg-primary-foreground rounded-full" />}
+            </div>
+          </button>
+
+          {acceptsDetourPassengers && (
+            <div className="px-3 mb-2">
+              <label className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
+                Km máximo de desvío
+                <span className="text-foreground font-bold">{maxDetourKm} km</span>
+              </label>
+              <input
+                type="range"
+                min={1}
+                max={30}
+                step={1}
+                value={maxDetourKm}
+                onChange={(e) => setMaxDetourKm(Number(e.target.value))}
+                className="w-full h-1.5 bg-muted rounded-full appearance-none cursor-pointer accent-primary"
+              />
             </div>
           )}
 

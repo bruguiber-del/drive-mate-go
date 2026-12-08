@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import type { TripStop } from '@/hooks/useRecurringTrips';
 
 export interface ScheduledTrip {
   id: string;
@@ -14,6 +15,8 @@ export interface ScheduledTrip {
   /** false = viaje solo para el conductor, nunca visible para pasajeros
    *  (ver search-scheduled-trips). */
   acceptsPassengers: boolean;
+  /** Puntos intermedios en orden (recogida → destino). */
+  stops: TripStop[];
 }
 
 export interface NewScheduledTrip {
@@ -25,6 +28,7 @@ export interface NewScheduledTrip {
   originLng?: number | null;
   scheduledAt: string;
   acceptsPassengers?: boolean;
+  stops?: TripStop[];
 }
 
 function rowToTrip(row: any): ScheduledTrip {
@@ -38,6 +42,7 @@ function rowToTrip(row: any): ScheduledTrip {
     originLng: row.origin_lng,
     scheduledAt: row.scheduled_at,
     acceptsPassengers: row.accepts_passengers ?? true,
+    stops: Array.isArray(row.stops) ? row.stops : [],
   };
 }
 
@@ -90,6 +95,7 @@ export function useScheduledTrips() {
       origin_lat: trip.originLat ?? null,
       origin_lng: trip.originLng ?? null,
       accepts_passengers: trip.acceptsPassengers ?? true,
+      stops: trip.stops ?? [],
     });
     if (error) throw new Error(error.message || 'No se pudo programar el viaje');
     await reload();
@@ -123,6 +129,7 @@ export function useScheduledTrips() {
       // del momento ANTERIOR y nunca llegaría el de la hora nueva.
       reminder_sent_at: null,
       accepts_passengers: trip.acceptsPassengers ?? true,
+      stops: trip.stops ?? [],
     }).eq('id', id);
     if (error) throw new Error(error.message || 'No se pudo actualizar el viaje');
     await reload();

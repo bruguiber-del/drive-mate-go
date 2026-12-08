@@ -72,6 +72,12 @@ const ScheduledTripRequestsList = () => {
                     <p className="text-[11px] text-muted-foreground truncate">
                       {r.originName ?? 'Su ubicación'} → {r.destinationName ?? t.destinationName}
                     </p>
+                    {r.detourKm > 0 && (
+                      <p className="text-[11px] text-amber-500 truncate">
+                        Desvío: +{r.detourKm.toFixed(1)}km
+                        {r.matchedPickupName ? ` · recogida en ${r.matchedPickupName}` : ''}
+                      </p>
+                    )}
                     {r.status === 'waiting_pickup' && (
                       <p className="text-[11px] text-primary mt-0.5">Plaza confirmada</p>
                     )}

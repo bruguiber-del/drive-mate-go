@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 
+export interface TripStop {
+  lat: number;
+  lng: number;
+  name: string;
+}
+
 export interface RecurringTrip {
   id: string;
   destinationName: string;
@@ -19,6 +25,10 @@ export interface RecurringTrip {
    *  (ver search-scheduled-trips) — algunos quieren programar su viaje sin
    *  compartir coche, otros sí quieren aceptar pasajeros en él. */
   acceptsPassengers: boolean;
+  /** Puntos intermedios en orden (recogida → destino) — permiten que un
+   *  pasajero fuera del origen/destino directo coincida igualmente, si cae
+   *  cerca de alguna parada. */
+  stops: TripStop[];
 }
 
 export interface NewRecurringTrip {
@@ -31,6 +41,7 @@ export interface NewRecurringTrip {
   departureTime: string;
   daysOfWeek: number[];
   acceptsPassengers?: boolean;
+  stops?: TripStop[];
 }
 
 function rowToTrip(row: any): RecurringTrip {
@@ -46,6 +57,7 @@ function rowToTrip(row: any): RecurringTrip {
     daysOfWeek: row.days_of_week ?? [],
     active: row.active,
     acceptsPassengers: row.accepts_passengers ?? true,
+    stops: Array.isArray(row.stops) ? row.stops : [],
   };
 }
 
@@ -92,6 +104,7 @@ export function useRecurringTrips() {
       departure_time: trip.departureTime,
       days_of_week: trip.daysOfWeek,
       accepts_passengers: trip.acceptsPassengers ?? true,
+      stops: trip.stops ?? [],
     });
     // El error de Supabase no es un Error normal (es un objeto plano con
     // .message) — lanzarlo tal cual hacía que el "instanceof Error" de quien
@@ -126,6 +139,7 @@ export function useRecurringTrips() {
       departure_time: trip.departureTime,
       days_of_week: trip.daysOfWeek,
       accepts_passengers: trip.acceptsPassengers ?? true,
+      stops: trip.stops ?? [],
     }).eq('id', id);
     if (error) throw new Error(error.message || 'No se pudo actualizar el viaje habitual');
     await reload();

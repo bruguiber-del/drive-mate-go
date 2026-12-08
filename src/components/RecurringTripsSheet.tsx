@@ -1,13 +1,15 @@
-import { useState } from 'react';
-import { Plus, Trash2, Pencil, Clock, MapPin, Navigation, LocateFixed, Loader2, Repeat, CalendarDays, Users, Lock } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Plus, Trash2, Pencil, Clock, MapPin, Navigation, LocateFixed, Loader2, Repeat, CalendarDays, Users, Lock, Car, User, ArrowLeft, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/components/ui/use-toast';
 import { MAPBOX_TOKEN } from '@/lib/mapboxConfig';
-import type { useRecurringTrips, NewRecurringTrip, RecurringTrip } from '@/hooks/useRecurringTrips';
+import type { useRecurringTrips, NewRecurringTrip, RecurringTrip, TripStop } from '@/hooks/useRecurringTrips';
 import type { useScheduledTrips, NewScheduledTrip, ScheduledTrip } from '@/hooks/useScheduledTrips';
 import PlacePicker, { type PickedPlace } from '@/components/PlacePicker';
 import ScheduledTripRequestsList from '@/components/ScheduledTripRequestsList';
+import ScheduledRideSearchPanel from '@/components/ScheduledRideSearchPanel';
+import type { useMyScheduledBookings } from '@/hooks/useMyScheduledBookings';
 import {
   Drawer,
   DrawerContent,
@@ -28,6 +30,11 @@ interface RecurringTripsSheetProps {
    *  recién programado nunca llegaría a verlo el aviso. */
   recurring: ReturnType<typeof useRecurringTrips>;
   scheduled: ReturnType<typeof useScheduledTrips>;
+  /** Lado pasajero: buscar/pedir plaza en un viaje de otro conductor — vive
+   *  siempre montado en Index (no solo mientras este sheet está abierto),
+   *  para que una reserva ya aceptada se siga vigilando aunque se cierre. */
+  myBookings: ReturnType<typeof useMyScheduledBookings>;
+  passengerName: string;
 }
 
 const DAY_LABELS = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
@@ -71,8 +78,16 @@ function nowLocalValue(): string {
   return toLocalDatetimeValue(new Date());
 }
 
-const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocation, recurring, scheduled }: RecurringTripsSheetProps) => {
+const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocation, recurring, scheduled, myBookings, passengerName }: RecurringTripsSheetProps) => {
   const { toast } = useToast();
+  // Al abrir "Programar viaje" siempre se empieza por el selector — nunca
+  // se recuerda el último rol elegido, para no dejar a alguien en el
+  // formulario de pasajero sin querer.
+  const [role, setRole] = useState<'driver' | 'passenger' | null>(null);
+  useEffect(() => {
+    if (isOpen) setRole(null);
+  }, [isOpen]);
+
   const [showForm, setShowForm] = useState(false);
   const [repeatMode, setRepeatMode] = useState<'weekly' | 'once'>('weekly');
 
@@ -84,6 +99,10 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
   );
   const [origin, setOrigin] = useState<PickedPlace | null>(null);
   const [locatingOrigin, setLocatingOrigin] = useState(false);
+  // Paradas intermedias, en el orden en que se añaden (recogida → destino)
+  // — permiten que un pasajero fuera del origen/destino directo coincida
+  // igualmente si cae cerca de alguna.
+  const [stops, setStops] = useState<TripStop[]>([]);
   // Por defecto se acepta compartir coche — algunos conductores quieren
   // programar un viaje solo para ellos, sin que ningún pasajero lo vea ni
   // pueda pedir plaza en él.
@@ -132,6 +151,8 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
       currentDestination ? { name: currentDestination.name, lat: currentDestination.lat, lng: currentDestination.lng } : null,
     );
     setOrigin(null);
+    setStops([]);
+    setStopPickerOpen(false);
     setAcceptsPassengers(true);
     setEditing(null);
     setShowForm(false);
@@ -144,6 +165,7 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
     setTime(t.departureTime);
     setDestination({ name: t.destinationName, lat: t.destinationLat, lng: t.destinationLng });
     setOrigin(t.originName && t.originLat != null && t.originLng != null ? { name: t.originName, lat: t.originLat, lng: t.originLng } : null);
+    setStops(t.stops);
     setAcceptsPassengers(t.acceptsPassengers);
     setShowForm(true);
   };
@@ -154,8 +176,18 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
     setOnceAt(toLocalDatetimeValue(new Date(t.scheduledAt)));
     setDestination({ name: t.destinationName, lat: t.destinationLat, lng: t.destinationLng });
     setOrigin(t.originName && t.originLat != null && t.originLng != null ? { name: t.originName, lat: t.originLat, lng: t.originLng } : null);
+    setStops(t.stops);
     setAcceptsPassengers(t.acceptsPassengers);
     setShowForm(true);
+  };
+
+  const [stopPickerOpen, setStopPickerOpen] = useState(false);
+  const addStop = (place: PickedPlace) => {
+    setStops((prev) => [...prev, { lat: place.lat, lng: place.lng, name: place.name }]);
+    setStopPickerOpen(false);
+  };
+  const removeStop = (index: number) => {
+    setStops((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleSave = async () => {
@@ -172,6 +204,7 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
           departureTime: time,
           daysOfWeek: days,
           acceptsPassengers,
+          stops,
           ...(origin ? { originName: origin.name, originLat: origin.lat, originLng: origin.lng } : {}),
         };
         if (editing?.kind === 'weekly') {
@@ -188,6 +221,7 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
           destinationLng: destination.lng,
           scheduledAt: new Date(onceAt).toISOString(),
           acceptsPassengers,
+          stops,
           ...(origin ? { originName: origin.name, originLat: origin.lat, originLng: origin.lng } : {}),
         };
         if (editing?.kind === 'once') {
@@ -217,13 +251,56 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
       <DrawerContent className="max-h-[85vh] bg-background border-border">
         <div className="overflow-y-auto px-4 pb-6">
           <DrawerHeader className="px-0 pt-2 pb-3">
-            <DrawerTitle className="text-lg font-bold text-foreground">Programar viaje</DrawerTitle>
+            {role !== null && (
+              <button
+                type="button"
+                onClick={() => setRole(null)}
+                className="flex items-center gap-1 text-xs text-muted-foreground mb-1.5"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Cambiar
+              </button>
+            )}
+            <DrawerTitle className="text-lg font-bold text-foreground">
+              {role === 'passenger' ? 'Buscar un viaje programado' : 'Programar viaje'}
+            </DrawerTitle>
             <p className="text-xs text-muted-foreground mt-1">
-              Trayectos que repites cada semana, o uno puntual para un día concreto.
+              {role === 'passenger'
+                ? 'Reserva con antelación una plaza en el viaje habitual o puntual de otro conductor.'
+                : 'Trayectos que repites cada semana, o uno puntual para un día concreto.'}
             </p>
           </DrawerHeader>
 
-          {!isAuthenticated ? (
+          {role === null ? (
+            <div className="grid grid-cols-2 gap-3 py-4">
+              <button
+                type="button"
+                onClick={() => setRole('driver')}
+                className="aspect-square rounded-2xl glass flex flex-col items-center justify-center gap-2 hover:bg-primary/10 transition-colors"
+              >
+                <Car className="w-8 h-8 text-primary" />
+                <span className="text-sm font-bold text-foreground">CONDUCTOR</span>
+                <span className="text-[11px] text-muted-foreground text-center px-3">Programa un viaje tuyo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setRole('passenger')}
+                className="aspect-square rounded-2xl glass flex flex-col items-center justify-center gap-2 hover:bg-primary/10 transition-colors"
+              >
+                <User className="w-8 h-8 text-primary" />
+                <span className="text-sm font-bold text-foreground">PASAJERO</span>
+                <span className="text-[11px] text-muted-foreground text-center px-3">Busca una plaza</span>
+              </button>
+            </div>
+          ) : role === 'passenger' ? (
+            !isAuthenticated ? (
+              <div className="glass rounded-xl p-6 text-center">
+                <p className="text-sm text-muted-foreground">Inicia sesión para buscar un viaje.</p>
+              </div>
+            ) : (
+              <ScheduledRideSearchPanel currentLocation={currentLocation} myBookings={myBookings} passengerName={passengerName} />
+            )
+          ) : !isAuthenticated ? (
             <div className="glass rounded-xl p-6 text-center">
               <p className="text-sm text-muted-foreground">Inicia sesión para programar tus viajes.</p>
             </div>
@@ -530,6 +607,41 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
                         Si no eliges nada, se recoge desde donde estés en ese momento.
                       </p>
                     )}
+                  </div>
+
+                  <div>
+                    <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-2">
+                      Paradas en el camino (opcional)
+                    </label>
+                    {stops.length > 0 && (
+                      <div className="space-y-1.5 mb-2">
+                        {stops.map((s, i) => (
+                          <div key={`${s.lat}-${s.lng}-${i}`} className="flex items-center gap-2 bg-muted/40 rounded-lg px-2.5 py-1.5">
+                            <span className="text-[11px] font-semibold text-muted-foreground shrink-0">{i + 1}.</span>
+                            <span className="text-xs text-foreground truncate flex-1">{s.name}</span>
+                            <Button variant="ghost" size="icon-sm" className="h-6 w-6 shrink-0" onClick={() => removeStop(i)} aria-label="Quitar parada">
+                              <X className="w-3.5 h-3.5 text-destructive" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {stopPickerOpen ? (
+                      <PlacePicker
+                        placeholder="Busca una parada..."
+                        initialValue=""
+                        onSelect={addStop}
+                        userLocation={currentLocation}
+                      />
+                    ) : (
+                      <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => setStopPickerOpen(true)}>
+                        <Plus className="w-3.5 h-3.5 mr-1.5" />
+                        Añadir parada
+                      </Button>
+                    )}
+                    <p className="text-[11px] text-muted-foreground mt-1">
+                      En el orden en que las harás, de recogida a destino — un pasajero que no esté en tu ruta directa podrá coincidir igual si cae cerca de alguna.
+                    </p>
                   </div>
 
                   <div className="flex items-center justify-between gap-2 glass rounded-lg px-3 py-2.5">

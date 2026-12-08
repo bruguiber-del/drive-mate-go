@@ -13,6 +13,15 @@ export interface PendingScheduledRequest {
   destinationLat: number | null;
   destinationLng: number | null;
   status: string;
+  /** Tramo real ya calculado al pedir plaza (punto de recogida/bajada más
+   *  cercanos a lo largo de la ruta, paradas incluidas) — null solo en
+   *  solicitudes antiguas de antes de este cálculo, con fallback abajo. */
+  routeDistanceKm: number | null;
+  /** Km extra pagados aparte si el origen/destino del pasajero no caía en
+   *  la ruta normal del conductor (ver matchRoute en request-scheduled-seat). */
+  detourKm: number;
+  matchedPickupName: string | null;
+  matchedDropoffName: string | null;
 }
 
 export interface ScheduledTripWithRequests {
@@ -58,7 +67,7 @@ export function usePendingScheduledRequests() {
       }
       const { data: requestRows } = await supabase
         .from('trip_passengers')
-        .select('id, trip_id, passenger_name, origin_name, origin_lat, origin_lng, destination_name, destination_lat, destination_lng, status')
+        .select('id, trip_id, passenger_name, origin_name, origin_lat, origin_lng, destination_name, destination_lat, destination_lng, status, route_distance_km, detour_km, matched_pickup_name, matched_dropoff_name')
         .in('trip_id', tripIds)
         .in('status', ['requested', 'waiting_pickup']);
 
@@ -75,6 +84,10 @@ export function usePendingScheduledRequests() {
           destinationLat: r.destination_lat,
           destinationLng: r.destination_lng,
           status: r.status,
+          routeDistanceKm: r.route_distance_km,
+          detourKm: r.detour_km ?? 0,
+          matchedPickupName: r.matched_pickup_name,
+          matchedDropoffName: r.matched_dropoff_name,
         });
         byTrip.set(r.trip_id, list);
       }
@@ -113,10 +126,11 @@ export function usePendingScheduledRequests() {
       const costPerKm = vehicleRows?.[0]?.cost_per_km;
 
       const distanceKm =
-        request.originLat != null && request.originLng != null && request.destinationLat != null && request.destinationLng != null
+        request.routeDistanceKm ??
+        (request.originLat != null && request.originLng != null && request.destinationLat != null && request.destinationLng != null
           ? haversineKm(request.originLat, request.originLng, request.destinationLat, request.destinationLng)
-          : 5;
-      const estimate = calculatePrice({ distanceKm, passengerCount: 1, costPerKm });
+          : 5);
+      const estimate = calculatePrice({ distanceKm, detourKm: request.detourKm, passengerCount: 1, costPerKm });
       const estimatedPriceCents = Math.round(estimate.passengerPrice * 100);
       const depositAmountCents = reservationDepositCents(estimatedPriceCents);
 

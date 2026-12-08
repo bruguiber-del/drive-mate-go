@@ -15,13 +15,25 @@ export interface ScheduledRideCandidate {
   destinationLng: number;
   departureAt: string;
   estimatedPriceCents: number;
+  /** >0 si no caía en la ruta normal del conductor y se le cobra el km
+   *  extra que le supone recogerte/dejarte — ver matchRoute en
+   *  search-scheduled-trips. */
+  detourKm: number;
+  matchedPickupName: string | null;
+  matchedDropoffName: string | null;
+}
+
+export interface ScheduledRideSearchOptions {
+  desiredAt: string;
+  toleranceMinutes: number;
+  includeDetour: boolean;
 }
 
 /**
  * Lado pasajero: viajes programados (puntuales o la próxima ocurrencia de
- * uno habitual) que coinciden con el trayecto buscado — a diferencia de
- * useRealDriverSearch, esto no es tiempo real: busca viajes con días de
- * antelación, filtrados por origen/destino en vez de por posición en vivo.
+ * uno habitual) que coinciden con el trayecto Y el horario buscados — a
+ * diferencia de useRealDriverSearch, esto no es tiempo real: se busca a
+ * petición expresa (botón "Buscar"), no automáticamente.
  */
 export function useScheduledRideSearch() {
   const [rides, setRides] = useState<ScheduledRideCandidate[]>([]);
@@ -29,7 +41,11 @@ export function useScheduledRideSearch() {
   const [error, setError] = useState<string | null>(null);
 
   const search = useCallback(
-    async (origin: { lat: number; lng: number }, destination: { lat: number; lng: number }) => {
+    async (
+      origin: { lat: number; lng: number },
+      destination: { lat: number; lng: number },
+      opts: ScheduledRideSearchOptions,
+    ) => {
       setLoading(true);
       setError(null);
       try {
@@ -39,6 +55,9 @@ export function useScheduledRideSearch() {
             originLng: origin.lng,
             destLat: destination.lat,
             destLng: destination.lng,
+            desiredAt: opts.desiredAt,
+            toleranceMinutes: opts.toleranceMinutes,
+            includeDetour: opts.includeDetour,
           },
         });
         if (fnError) throw new Error(fnError.message || 'No se pudieron buscar viajes programados');

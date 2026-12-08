@@ -8,6 +8,7 @@ import { useRecurringTripReminder, hasTripStarted } from "@/hooks/useRecurringTr
 import { useScheduledTripReminder, hasScheduledTripStarted } from "@/hooks/useScheduledTripReminder";
 import { useRecurringTrips } from "@/hooks/useRecurringTrips";
 import { useScheduledTrips } from "@/hooks/useScheduledTrips";
+import { useMyScheduledBookings } from "@/hooks/useMyScheduledBookings";
 import { useSavedPlaces, type SavedPlaceKind } from "@/hooks/useSavedPlaces";
 import SavedPlacesSheet from "@/components/SavedPlacesSheet";
 import JoinTripSheet from "@/components/JoinTripSheet";
@@ -59,7 +60,6 @@ import ActiveTripView from "@/components/ActiveTripView";
 import StopConfirmButtons from "@/components/StopConfirmButtons";
 import RatingModal from "@/components/RatingModal";
 import VehicleManager from "@/components/VehicleManager";
-import ScheduledRidesList from "@/components/ScheduledRidesList";
 
 // ── Hooks ─────────────────────────────────────────────────────────────────────
 import { useDriverTracking } from "@/hooks/useDriverTracking";
@@ -1708,6 +1708,12 @@ const Index = () => {
     [driverSim, trip, toast],
   );
 
+  // Lado pasajero de "Programar viaje": vigilado siempre (no solo mientras
+  // ese sheet está abierto), para que una reserva aceptada días antes se
+  // siga enterando de cuándo el conductor arranca modo conductor para ese
+  // viaje — reusa exactamente el mismo flujo de emparejamiento de arriba.
+  const myScheduledBookings = useMyScheduledBookings(handleDriverMatched);
+
   // ── Búsqueda de conductor en modo pasajero: conductores reales cercanos ────
   const driverSearchEnabled =
     isPassengerMode && nav.isNavigating && !trip.showActiveTrip && !isScheduledPending && !driverSim.currentDriver;
@@ -2291,24 +2297,6 @@ const Index = () => {
           </div>
         )}
 
-        {/* Viajes programados/habituales que coinciden con este trayecto —
-            se reservan con antelación (fianza), a diferencia de la búsqueda
-            en tiempo real de justo arriba. */}
-        {driverSearchEnabled && nav.destinationCoords && (
-          <div
-            className="absolute left-3 right-3 z-20 flex justify-center pointer-events-none"
-            style={{ top: overlayTop(searchPhase === "searching" || searchPhase === "not_found" ? 168 : 112) }}
-          >
-            <ScheduledRidesList
-              enabled={driverSearchEnabled}
-              origin={realUserLocation ? { lat: realUserLocation[0], lng: realUserLocation[1], name: passengerTripSetup.originText || "Mi ubicación" } : null}
-              destination={nav.destinationCoords}
-              passengerName={profile?.fullName || "Pasajero"}
-              onTripStarted={handleDriverMatched}
-            />
-          </div>
-        )}
-
         {/* Paradas personales activas — chip por cada una con su cruz para
             quitarla; no hace falta abrir ningún menú para gestionarlas. */}
         {extraStops.length > 0 && (
@@ -2571,6 +2559,8 @@ const Index = () => {
         currentLocation={realUserLocation}
         recurring={recurringTrips}
         scheduled={scheduledTrips}
+        myBookings={myScheduledBookings}
+        passengerName={profile?.fullName || "Pasajero"}
       />
 
       <SavedPlacesSheet
