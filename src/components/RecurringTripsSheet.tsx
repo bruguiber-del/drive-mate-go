@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Plus, Trash2, Pencil, Clock, MapPin, Navigation, LocateFixed, Loader2, Repeat, CalendarDays, Users, Lock, Car, User, ArrowLeft, X } from 'lucide-react';
+import { useEffect, useState, lazy, Suspense } from 'react';
+import { Plus, Trash2, Pencil, Clock, MapPin, Navigation, LocateFixed, Loader2, Repeat, CalendarDays, Users, Lock, Car, User, ArrowLeft, X, Map as MapIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/components/ui/use-toast';
@@ -7,6 +7,7 @@ import { MAPBOX_TOKEN } from '@/lib/mapboxConfig';
 import type { useRecurringTrips, NewRecurringTrip, RecurringTrip, TripStop } from '@/hooks/useRecurringTrips';
 import type { useScheduledTrips, NewScheduledTrip, ScheduledTrip } from '@/hooks/useScheduledTrips';
 import PlacePicker, { type PickedPlace } from '@/components/PlacePicker';
+const MapLocationPicker = lazy(() => import('@/components/MapLocationPicker'));
 import ScheduledTripRequestsList from '@/components/ScheduledTripRequestsList';
 import ScheduledRideSearchPanel from '@/components/ScheduledRideSearchPanel';
 import type { useMyScheduledBookings } from '@/hooks/useMyScheduledBookings';
@@ -182,6 +183,7 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
   };
 
   const [stopPickerOpen, setStopPickerOpen] = useState(false);
+  const [mapPickerTarget, setMapPickerTarget] = useState<'origin' | 'destination' | 'stop' | null>(null);
   const addStop = (place: PickedPlace) => {
     setStops((prev) => [...prev, { lat: place.lat, lng: place.lng, name: place.name }]);
     setStopPickerOpen(false);
@@ -565,8 +567,18 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
                       <MapPin className="w-3.5 h-3.5" />
                       Destino
                     </label>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full justify-start mb-2"
+                      onClick={() => setMapPickerTarget('destination')}
+                    >
+                      <MapIcon className="w-4 h-4 mr-1.5" />
+                      Elegir en el mapa
+                    </Button>
                     <PlacePicker
-                      placeholder="¿A dónde vas?"
+                      placeholder="O busca una dirección..."
                       initialValue={destination?.name ?? ''}
                       onSelect={setDestination}
                       userLocation={currentLocation}
@@ -582,21 +594,33 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
                     <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-2">
                       Punto de salida
                     </label>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="w-full justify-start mb-2"
-                      disabled={locatingOrigin}
-                      onClick={handleUseCurrentLocation}
-                    >
-                      {locatingOrigin ? (
-                        <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-                      ) : (
-                        <LocateFixed className="w-4 h-4 mr-1.5" />
-                      )}
-                      Usar mi ubicación actual
-                    </Button>
+                    <div className="grid grid-cols-2 gap-2 mb-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="justify-start"
+                        disabled={locatingOrigin}
+                        onClick={handleUseCurrentLocation}
+                      >
+                        {locatingOrigin ? (
+                          <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                        ) : (
+                          <LocateFixed className="w-4 h-4 mr-1.5" />
+                        )}
+                        Mi ubicación
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="justify-start"
+                        onClick={() => setMapPickerTarget('origin')}
+                      >
+                        <MapIcon className="w-4 h-4 mr-1.5" />
+                        Elegir en el mapa
+                      </Button>
+                    </div>
                     <PlacePicker
                       placeholder="O busca una dirección fija..."
                       initialValue={origin?.name ?? ''}
@@ -631,12 +655,24 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
                       </div>
                     )}
                     {stopPickerOpen ? (
-                      <PlacePicker
-                        placeholder="Busca una parada..."
-                        initialValue=""
-                        onSelect={addStop}
-                        userLocation={currentLocation}
-                      />
+                      <div className="space-y-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="w-full justify-start"
+                          onClick={() => setMapPickerTarget('stop')}
+                        >
+                          <MapIcon className="w-4 h-4 mr-1.5" />
+                          Elegir en el mapa
+                        </Button>
+                        <PlacePicker
+                          placeholder="O busca una parada..."
+                          initialValue=""
+                          onSelect={addStop}
+                          userLocation={currentLocation}
+                        />
+                      </div>
                     ) : (
                       <Button type="button" variant="outline" size="sm" className="w-full" onClick={() => setStopPickerOpen(true)}>
                         <Plus className="w-3.5 h-3.5 mr-1.5" />
@@ -656,7 +692,7 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
                       </p>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
                         {acceptsPassengers
-                          ? 'Otros podrán verlo y pedir plaza, como en BlaBlaCar.'
+                          ? 'Otros podrán verlo y pedir plaza.'
                           : 'Viaje solo para ti — nadie lo verá ni podrá pedir plaza.'}
                       </p>
                     </div>
@@ -699,6 +735,22 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
           )}
         </div>
       </DrawerContent>
+
+      {mapPickerTarget && (
+        <Suspense fallback={null}>
+          <MapLocationPicker
+            isOpen={!!mapPickerTarget}
+            onClose={() => setMapPickerTarget(null)}
+            onConfirm={(picked) => {
+              if (mapPickerTarget === 'destination') setDestination(picked);
+              else if (mapPickerTarget === 'origin') setOrigin(picked);
+              else if (mapPickerTarget === 'stop') addStop(picked);
+              setMapPickerTarget(null);
+            }}
+            initialCenter={currentLocation}
+          />
+        </Suspense>
+      )}
     </Drawer>
   );
 };
