@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { Loader2, Clock, MapPin, LocateFixed, ChevronDown, ChevronUp, Search, ArrowLeft, ArrowRight, Star, User, CheckCircle2 } from 'lucide-react';
+import { useState, lazy, Suspense } from 'react';
+import { Loader2, Clock, MapPin, LocateFixed, ChevronDown, ChevronUp, Search, ArrowLeft, ArrowRight, Star, User, CheckCircle2, Map as MapIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/components/ui/use-toast';
 import { MAPBOX_TOKEN } from '@/lib/mapboxConfig';
 import PlacePicker, { type PickedPlace } from '@/components/PlacePicker';
+const MapLocationPicker = lazy(() => import('@/components/MapLocationPicker'));
 import { useScheduledRideSearch, type ScheduledRideCandidate } from '@/hooks/useScheduledRideSearch';
 import type { useMyScheduledBookings, MyScheduledBooking } from '@/hooks/useMyScheduledBookings';
 
@@ -84,6 +85,7 @@ const ScheduledRideSearchPanel = ({ currentLocation, passengerName, myBookings }
   const [toleranceMinutes, setToleranceMinutes] = useState(60);
   const [includeDetour, setIncludeDetour] = useState(true);
   const [searched, setSearched] = useState(false);
+  const [mapPickerTarget, setMapPickerTarget] = useState<'origin' | 'destination' | null>(null);
 
   const handleUseCurrentLocation = async () => {
     if (!currentLocation) {
@@ -271,17 +273,29 @@ const ScheduledRideSearchPanel = ({ currentLocation, passengerName, myBookings }
         <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-2">
           Origen
         </label>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-full justify-start mb-2"
-          disabled={locatingOrigin}
-          onClick={handleUseCurrentLocation}
-        >
-          {locatingOrigin ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <LocateFixed className="w-4 h-4 mr-1.5" />}
-          Usar mi ubicación actual
-        </Button>
+        <div className="grid grid-cols-2 gap-2 mb-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="justify-start"
+            disabled={locatingOrigin}
+            onClick={handleUseCurrentLocation}
+          >
+            {locatingOrigin ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <LocateFixed className="w-4 h-4 mr-1.5" />}
+            Mi ubicación
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="justify-start"
+            onClick={() => setMapPickerTarget('origin')}
+          >
+            <MapIcon className="w-4 h-4 mr-1.5" />
+            Elegir en el mapa
+          </Button>
+        </div>
         <PlacePicker placeholder="¿Desde dónde sales?" initialValue={origin?.name ?? ''} onSelect={setOrigin} userLocation={currentLocation} />
       </div>
 
@@ -290,8 +304,33 @@ const ScheduledRideSearchPanel = ({ currentLocation, passengerName, myBookings }
           <MapPin className="w-3.5 h-3.5" />
           Destino
         </label>
-        <PlacePicker placeholder="¿A dónde vas?" initialValue={destination?.name ?? ''} onSelect={setDestination} userLocation={currentLocation} />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="w-full justify-start mb-2"
+          onClick={() => setMapPickerTarget('destination')}
+        >
+          <MapIcon className="w-4 h-4 mr-1.5" />
+          Elegir en el mapa
+        </Button>
+        <PlacePicker placeholder="O busca una dirección..." initialValue={destination?.name ?? ''} onSelect={setDestination} userLocation={currentLocation} />
       </div>
+
+      {mapPickerTarget && (
+        <Suspense fallback={null}>
+          <MapLocationPicker
+            isOpen={!!mapPickerTarget}
+            onClose={() => setMapPickerTarget(null)}
+            onConfirm={(picked) => {
+              if (mapPickerTarget === 'origin') setOrigin(picked);
+              else setDestination(picked);
+              setMapPickerTarget(null);
+            }}
+            initialCenter={currentLocation}
+          />
+        </Suspense>
+      )}
 
       <div>
         <label className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-2">
