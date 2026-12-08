@@ -25,22 +25,57 @@ DrawerOverlay.displayName = DrawerPrimitive.Overlay.displayName;
 const DrawerContent = React.forwardRef<
   React.ElementRef<typeof DrawerPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DrawerPrimitive.Content>
->(({ className, children, ...props }, ref) => (
-  <DrawerPortal>
-    <DrawerOverlay />
-    <DrawerPrimitive.Content
-      ref={ref}
-      className={cn(
-        "fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-[10px] border bg-background",
-        className,
-      )}
-      {...props}
-    >
-      <div className="mx-auto mt-4 h-2 w-[100px] rounded-full bg-muted" />
-      {children}
-    </DrawerPrimitive.Content>
-  </DrawerPortal>
-));
+>(({ className, children, ...props }, ref) => {
+  // El sheet está fijo a bottom:0 del viewport "layout" — en iOS, al abrir
+  // el teclado, ese viewport no encoge (solo el "visual" sí), así que el
+  // sheet quedaría tapado por el teclado. Sin esto, WebKit intenta corregirlo
+  // él solo desplazando toda la página hacia arriba (el hueco negro del bug
+  // reportado), en vez de mover solo el sheet. Se calcula el hueco que deja
+  // el teclado (visualViewport más pequeño que el layout) y se sube el
+  // contenido justo esa distancia, para que el input enfocado quede visible
+  // por encima del teclado sin que la página entera se desplace.
+  const [keyboardOffset, setKeyboardOffset] = React.useState(0);
+  React.useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const onResize = () => {
+      const offset = window.innerHeight - vv.height - vv.offsetTop;
+      setKeyboardOffset(Math.max(offset, 0));
+    };
+    vv.addEventListener("resize", onResize);
+    vv.addEventListener("scroll", onResize);
+    onResize();
+    return () => {
+      vv.removeEventListener("resize", onResize);
+      vv.removeEventListener("scroll", onResize);
+    };
+  }, []);
+
+  return (
+    <DrawerPortal>
+      <DrawerOverlay />
+      <DrawerPrimitive.Content
+        ref={ref}
+        className={cn(
+          "fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-[10px] border bg-background",
+          className,
+        )}
+        {...props}
+      >
+        {/* Transform en un wrapper propio, no en Content: vaul ya controla
+            el `transform` de Content para el gesto de arrastre, y pisarlo
+            desde React rompería esa animación. */}
+        <div
+          className="flex h-full min-h-0 flex-col"
+          style={{ transform: keyboardOffset ? `translateY(-${keyboardOffset}px)` : undefined }}
+        >
+          <div className="mx-auto mt-4 h-2 w-[100px] rounded-full bg-muted" />
+          {children}
+        </div>
+      </DrawerPrimitive.Content>
+    </DrawerPortal>
+  );
+});
 DrawerContent.displayName = "DrawerContent";
 
 const DrawerHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (

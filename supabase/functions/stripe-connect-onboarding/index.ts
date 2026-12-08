@@ -75,8 +75,14 @@ Deno.serve(async (req) => {
         .eq("id", user.id);
     }
 
+    // Stripe exige que refresh_url/return_url sean http(s) — en la app nativa
+    // (Capacitor) window.location.href es algo como "capacitor://localhost/",
+    // que Stripe rechaza con "Not a valid URL". Si lo que llega no es http(s),
+    // se ignora y se usa siempre un origen https real.
+    const isHttpUrl = (u: string | undefined | null): u is string => !!u && /^https?:\/\//i.test(u);
     const fallbackOrigin = req.headers.get("origin") ?? "https://vimatch.app";
-    const base = returnUrl ?? fallbackOrigin;
+    const candidate = returnUrl ?? fallbackOrigin;
+    const base = isHttpUrl(candidate) ? candidate : isHttpUrl(fallbackOrigin) ? fallbackOrigin : "https://vimatch.app";
     const accountLink = await stripe.accountLinks.create({
       account: accountId,
       refresh_url: base,
