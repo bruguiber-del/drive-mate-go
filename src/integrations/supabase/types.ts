@@ -169,7 +169,6 @@ export type Database = {
       }
       profiles: {
         Row: {
-          accepts_detour_passengers: boolean
           avatar_url: string | null
           average_rating: number
           city: string | null
@@ -178,7 +177,6 @@ export type Database = {
           full_name: string | null
           id: string
           is_admin: boolean
-          max_detour_km: number
           phone: string | null
           stripe_connect_account_id: string | null
           stripe_connect_onboarded: boolean
@@ -189,7 +187,6 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          accepts_detour_passengers?: boolean
           avatar_url?: string | null
           average_rating?: number
           city?: string | null
@@ -198,7 +195,6 @@ export type Database = {
           full_name?: string | null
           id: string
           is_admin?: boolean
-          max_detour_km?: number
           phone?: string | null
           stripe_connect_account_id?: string | null
           stripe_connect_onboarded?: boolean
@@ -208,7 +204,6 @@ export type Database = {
           terms_accepted_at?: string | null
         }
         Update: {
-          accepts_detour_passengers?: boolean
           avatar_url?: string | null
           average_rating?: number
           city?: string | null
@@ -217,7 +212,6 @@ export type Database = {
           full_name?: string | null
           id?: string
           is_admin?: boolean
-          max_detour_km?: number
           phone?: string | null
           stripe_connect_account_id?: string | null
           stripe_connect_onboarded?: boolean
@@ -310,7 +304,6 @@ export type Database = {
           origin_lat: number | null
           origin_lng: number | null
           origin_name: string | null
-          stops: Json
           user_id: string
         }
         ComputedFields: never
@@ -328,7 +321,6 @@ export type Database = {
           origin_lat?: number | null
           origin_lng?: number | null
           origin_name?: string | null
-          stops?: Json
           user_id: string
         }
         Update: {
@@ -345,7 +337,6 @@ export type Database = {
           origin_lat?: number | null
           origin_lng?: number | null
           origin_name?: string | null
-          stops?: Json
           user_id?: string
         }
         Relationships: []
@@ -535,12 +526,9 @@ export type Database = {
           destination_lat: number | null
           destination_lng: number | null
           destination_name: string | null
-          detour_km: number
           dropped_off_at: string | null
           id: string
           is_friend: boolean
-          matched_dropoff_name: string | null
-          matched_pickup_name: string | null
           origin_lat: number | null
           origin_lng: number | null
           origin_name: string | null
@@ -549,7 +537,6 @@ export type Database = {
           picked_up_at: string | null
           price: number | null
           receipt: Json | null
-          route_distance_km: number | null
           status: string
           stripe_payment_intent_id: string | null
           trip_id: string
@@ -562,12 +549,9 @@ export type Database = {
           destination_lat?: number | null
           destination_lng?: number | null
           destination_name?: string | null
-          detour_km?: number
           dropped_off_at?: string | null
           id?: string
           is_friend?: boolean
-          matched_dropoff_name?: string | null
-          matched_pickup_name?: string | null
           origin_lat?: number | null
           origin_lng?: number | null
           origin_name?: string | null
@@ -576,7 +560,6 @@ export type Database = {
           picked_up_at?: string | null
           price?: number | null
           receipt?: Json | null
-          route_distance_km?: number | null
           status?: string
           stripe_payment_intent_id?: string | null
           trip_id: string
@@ -588,12 +571,9 @@ export type Database = {
           destination_lat?: number | null
           destination_lng?: number | null
           destination_name?: string | null
-          detour_km?: number
           dropped_off_at?: string | null
           id?: string
           is_friend?: boolean
-          matched_dropoff_name?: string | null
-          matched_pickup_name?: string | null
           origin_lat?: number | null
           origin_lng?: number | null
           origin_name?: string | null
@@ -602,7 +582,6 @@ export type Database = {
           picked_up_at?: string | null
           price?: number | null
           receipt?: Json | null
-          route_distance_km?: number | null
           status?: string
           stripe_payment_intent_id?: string | null
           trip_id?: string
@@ -646,7 +625,6 @@ export type Database = {
           scheduled_at: string | null
           spotify_jam_link: string | null
           status: string
-          stops: Json
         }
         ComputedFields: never
         Insert: {
@@ -677,7 +655,6 @@ export type Database = {
           scheduled_at?: string | null
           spotify_jam_link?: string | null
           status?: string
-          stops?: Json
         }
         Update: {
           accepts_passengers?: boolean
@@ -707,7 +684,6 @@ export type Database = {
           scheduled_at?: string | null
           spotify_jam_link?: string | null
           status?: string
-          stops?: Json
         }
         Relationships: [
           {
