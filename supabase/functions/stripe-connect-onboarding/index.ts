@@ -69,10 +69,14 @@ Deno.serve(async (req) => {
         business_type: "individual",
       });
       accountId = account.id;
+      // upsert, no update: si el usuario todavía no tiene fila en profiles
+      // (p.ej. entra a cobros antes de que la app se la cree), un update no
+      // inserta nada — la cuenta de Stripe se crearía pero nunca se
+      // guardaría, y cada intento posterior crearía otra cuenta nueva sin
+      // fin. Con upsert siempre queda guardada, exista ya el perfil o no.
       await admin
         .from("profiles")
-        .update({ stripe_connect_account_id: accountId })
-        .eq("id", user.id);
+        .upsert({ id: user.id, stripe_connect_account_id: accountId }, { onConflict: "id" });
     }
 
     // Stripe exige que refresh_url/return_url sean http(s) — en la app nativa
