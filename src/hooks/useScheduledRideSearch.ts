@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { edgeFunctionErrorMessage } from '@/lib/edgeFunctionError';
 
 export interface ScheduledRideCandidate {
   kind: 'scheduled' | 'recurring';
@@ -60,7 +61,7 @@ export function useScheduledRideSearch() {
             includeDetour: opts.includeDetour,
           },
         });
-        if (fnError) throw new Error(fnError.message || 'No se pudieron buscar viajes programados');
+        if (fnError) throw new Error((await edgeFunctionErrorMessage(fnError, data)) ?? 'No se pudieron buscar viajes programados');
         setRides((data as { trips: ScheduledRideCandidate[] })?.trips ?? []);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'No se pudieron buscar viajes programados');

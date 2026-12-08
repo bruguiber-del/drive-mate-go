@@ -1,11 +1,75 @@
 import * as React from "react";
 import { Drawer as DrawerPrimitive } from "vaul";
+import { Capacitor } from "@capacitor/core";
+import { Keyboard } from "@capacitor/keyboard";
 
 import { cn } from "@/lib/utils";
 
-const Drawer = ({ shouldScaleBackground = true, ...props }: React.ComponentProps<typeof DrawerPrimitive.Root>) => (
-  <DrawerPrimitive.Root shouldScaleBackground={shouldScaleBackground} {...props} />
-);
+// Compartido entre Drawer (que decide si se puede cerrar arrastrando) y
+// DrawerContent (que desplaza el contenido) — un solo listener de teclado
+// por Drawer abierto, no uno por cada pieza.
+const KeyboardOffsetContext = React.createContext(0);
+
+function useKeyboardOffset(): number {
+  const [keyboardOffset, setKeyboardOffset] = React.useState(0);
+  React.useEffect(() => {
+    // En la app nativa, capacitor.config.ts pone resize:'none' — iOS no
+    // mueve ni encoge nada solo, así que sin esto el campo enfocado
+    // quedaría tapado por el teclado. Con el plugin sí sabemos la altura
+    // real del teclado y desplazamos nosotros mismos el Drawer esa
+    // distancia exacta (ver DrawerContent más abajo).
+    if (Capacitor.isNativePlatform()) {
+      const showSub = Keyboard.addListener("keyboardWillShow", (info) => {
+        setKeyboardOffset(info.keyboardHeight);
+      });
+      const hideSub = Keyboard.addListener("keyboardWillHide", () => {
+        setKeyboardOffset(0);
+      });
+      return () => {
+        showSub.then((s) => s.remove());
+        hideSub.then((s) => s.remove());
+      };
+    }
+    // Fallback para previsualizar en navegador (Lovable, Chrome, etc.),
+    // donde no existe el plugin de Capacitor — visualViewport da una
+    // aproximación razonable del hueco que deja un teclado virtual.
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const onResize = () => {
+      const offset = window.innerHeight - vv.height - vv.offsetTop;
+      setKeyboardOffset(Math.max(offset, 0));
+    };
+    vv.addEventListener("resize", onResize);
+    vv.addEventListener("scroll", onResize);
+    onResize();
+    return () => {
+      vv.removeEventListener("resize", onResize);
+      vv.removeEventListener("scroll", onResize);
+    };
+  }, []);
+  return keyboardOffset;
+}
+
+const Drawer = ({
+  shouldScaleBackground = true,
+  dismissible,
+  ...props
+}: React.ComponentProps<typeof DrawerPrimitive.Root>) => {
+  const keyboardOffset = useKeyboardOffset();
+  return (
+    <KeyboardOffsetContext.Provider value={keyboardOffset}>
+      <DrawerPrimitive.Root
+        shouldScaleBackground={shouldScaleBackground}
+        // Con el teclado abierto, un gesto para bajar a ver el campo tapado
+        // se confundía con "arrastrar para cerrar" y cerraba el sheet entero
+        // (bug reportado) — mientras hay teclado, solo se puede cerrar
+        // explícitamente (botón atrás/X), no arrastrando.
+        dismissible={dismissible ?? keyboardOffset === 0}
+        {...props}
+      />
+    </KeyboardOffsetContext.Provider>
+  );
+};
 Drawer.displayName = "Drawer";
 
 const DrawerTrigger = DrawerPrimitive.Trigger;
@@ -26,30 +90,7 @@ const DrawerContent = React.forwardRef<
   React.ElementRef<typeof DrawerPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DrawerPrimitive.Content>
 >(({ className, children, ...props }, ref) => {
-  // El sheet está fijo a bottom:0 del viewport "layout" — en iOS, al abrir
-  // el teclado, ese viewport no encoge (solo el "visual" sí), así que el
-  // sheet quedaría tapado por el teclado. Sin esto, WebKit intenta corregirlo
-  // él solo desplazando toda la página hacia arriba (el hueco negro del bug
-  // reportado), en vez de mover solo el sheet. Se calcula el hueco que deja
-  // el teclado (visualViewport más pequeño que el layout) y se sube el
-  // contenido justo esa distancia, para que el input enfocado quede visible
-  // por encima del teclado sin que la página entera se desplace.
-  const [keyboardOffset, setKeyboardOffset] = React.useState(0);
-  React.useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const onResize = () => {
-      const offset = window.innerHeight - vv.height - vv.offsetTop;
-      setKeyboardOffset(Math.max(offset, 0));
-    };
-    vv.addEventListener("resize", onResize);
-    vv.addEventListener("scroll", onResize);
-    onResize();
-    return () => {
-      vv.removeEventListener("resize", onResize);
-      vv.removeEventListener("scroll", onResize);
-    };
-  }, []);
+  const keyboardOffset = React.useContext(KeyboardOffsetContext);
 
   return (
     <DrawerPortal>
