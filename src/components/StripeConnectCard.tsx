@@ -3,6 +3,7 @@ import { CreditCard, CheckCircle2, Loader2, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/components/ui/use-toast';
+import { edgeFunctionErrorMessage } from '@/lib/edgeFunctionError';
 
 /**
  * Alta y estado de la cuenta de Stripe Connect del conductor — sin ella no
@@ -80,7 +81,7 @@ const StripeConnectCard = () => {
         win?.close();
         toast({
           title: 'No se pudo abrir Stripe',
-          description: data?.error ?? error?.message ?? 'Inténtalo de nuevo en un momento.',
+          description: (await edgeFunctionErrorMessage(error, data)) ?? 'Inténtalo de nuevo en un momento.',
           variant: 'destructive',
           duration: 3000,
         });
@@ -109,7 +110,7 @@ const StripeConnectCard = () => {
         win?.close();
         toast({
           title: 'No se pudo abrir el panel de Stripe',
-          description: data?.error ?? error?.message ?? 'Inténtalo de nuevo en un momento.',
+          description: (await edgeFunctionErrorMessage(error, data)) ?? 'Inténtalo de nuevo en un momento.',
           variant: 'destructive',
           duration: 3000,
         });

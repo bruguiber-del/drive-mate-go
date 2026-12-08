@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import type { ScheduledRideCandidate } from '@/hooks/useScheduledRideSearch';
 import type { SimulatedDriver } from '@/hooks/useDriverSimulation';
+import { edgeFunctionErrorMessage } from '@/lib/edgeFunctionError';
 
 export type BookingStatus = 'requested' | 'waiting_pickup' | 'rejected' | 'cancelled';
 
@@ -158,7 +159,7 @@ export function useMyScheduledBookings(onTripStarted?: (tripId: string, driver: 
         });
         const result = data as { tripId?: string; tripPassengerId?: string; error?: string } | null;
         if (fnError || !result?.tripPassengerId) {
-          throw new Error(result?.error ?? fnError?.message ?? 'No se pudo pedir la plaza');
+          throw new Error((await edgeFunctionErrorMessage(fnError, result)) ?? 'No se pudo pedir la plaza');
         }
         await reload();
         return { ok: true as const, tripPassengerId: result.tripPassengerId };

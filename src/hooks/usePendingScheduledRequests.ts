@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { calculatePrice, reservationDepositCents } from '@/lib/priceCalculator';
 import { haversineKm } from '@/lib/geo';
+import { edgeFunctionErrorMessage } from '@/lib/edgeFunctionError';
 
 export interface PendingScheduledRequest {
   id: string;
@@ -139,7 +140,7 @@ export function usePendingScheduledRequests() {
       });
       const result = data as { paymentIntentId?: string; error?: string } | null;
       if (error || !result?.paymentIntentId) {
-        throw new Error(result?.error ?? error?.message ?? 'No se pudo cobrar la fianza');
+        throw new Error((await edgeFunctionErrorMessage(error, result)) ?? 'No se pudo cobrar la fianza');
       }
 
       const { error: updateErr } = await supabase
@@ -173,7 +174,7 @@ export function usePendingScheduledRequests() {
       const { data, error } = await supabase.functions.invoke('cancel-scheduled-trip', { body: { tripId } });
       const result = data as { error?: string } | null;
       if (error || result?.error) {
-        return { ok: false as const, error: result?.error ?? error?.message ?? 'No se pudo cancelar el viaje' };
+        return { ok: false as const, error: (await edgeFunctionErrorMessage(error, result)) ?? 'No se pudo cancelar el viaje' };
       }
       await reload();
       return { ok: true as const };

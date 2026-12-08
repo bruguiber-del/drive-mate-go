@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { FocusEvent } from 'react';
 import { MapPin, Loader2 } from 'lucide-react';
 import { MAPBOX_TOKEN } from '@/lib/mapboxConfig';
 import { normalizeSearchQuery, dropTrailingN, mergeDeWithTrailingN, FAR_SUGGESTION_THRESHOLD_M } from '@/lib/searchQueryNormalize';
@@ -176,7 +177,17 @@ const PlacePicker = ({ placeholder = 'Buscar dirección...', initialValue = '', 
           value={query}
           placeholder={placeholder}
           onChange={(e) => { setQuery(e.target.value); setShowResults(true); }}
-          onFocus={() => setShowResults(true)}
+          onFocus={(e: FocusEvent<HTMLInputElement>) => {
+            setShowResults(true);
+            // El teclado en iOS a veces desplaza este campo (y lo que tiene
+            // encima, dentro de un Drawer con su propio scroll) muy por
+            // arriba del todo, incluso detrás de la barra de estado — un
+            // scrollIntoView propio, tras dejar que el teclado termine de
+            // animar, da un resultado acotado en vez de ese desplazamiento
+            // nativo descontrolado.
+            const target = e.currentTarget;
+            setTimeout(() => target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
+          }}
           className="w-full pl-9 pr-8 py-2.5 bg-muted rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
         />
         {isSearching && <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 animate-spin text-muted-foreground" />}
