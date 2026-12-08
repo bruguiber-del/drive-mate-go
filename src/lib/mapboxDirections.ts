@@ -31,3 +31,36 @@ export async function fetchRealRoute(
     return null;
   }
 }
+
+export interface RouteGeometry {
+  /** [lng, lat] — orden GeoJSON, listo para una capa de línea en Mapbox GL. */
+  coordinates: [number, number][];
+  distanceM: number;
+  durationS: number;
+}
+
+/** Igual que fetchRealRoute pero con la geometría real de la ruta, para
+ *  dibujarla — solo para previsualizaciones puntuales (p. ej. al programar
+ *  un viaje), nunca para la navegación en vivo, que ya tiene su propio
+ *  hook useRouting con recalculo/tráfico/instrucciones de voz. */
+export async function fetchRouteGeometry(
+  points: { lat: number; lng: number }[],
+): Promise<RouteGeometry | null> {
+  if (points.length < 2) return null;
+  const coords = points.map((p) => `${p.lng.toFixed(5)},${p.lat.toFixed(5)}`).join(';');
+  try {
+    const url = `${DIRECTIONS_BASE}/${coords}?geometries=geojson&overview=full&access_token=${MAPBOX_TOKEN}`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const route = data?.routes?.[0];
+    if (!route) return null;
+    return {
+      coordinates: route.geometry.coordinates as [number, number][],
+      distanceM: route.distance,
+      durationS: route.duration,
+    };
+  } catch {
+    return null;
+  }
+}

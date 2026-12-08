@@ -1,5 +1,5 @@
 import { useEffect, useState, lazy, Suspense } from 'react';
-import { Plus, Trash2, Pencil, Clock, MapPin, Navigation, LocateFixed, Loader2, Repeat, CalendarDays, Users, Lock, Car, User, ArrowLeft, X, Map as MapIcon } from 'lucide-react';
+import { Plus, Trash2, Pencil, Clock, MapPin, Navigation, LocateFixed, Loader2, Repeat, CalendarDays, Users, Lock, Car, User, ArrowLeft, X, Map as MapIcon, Route as RouteIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/components/ui/use-toast';
@@ -8,6 +8,7 @@ import type { useRecurringTrips, NewRecurringTrip, RecurringTrip, TripStop } fro
 import type { useScheduledTrips, NewScheduledTrip, ScheduledTrip } from '@/hooks/useScheduledTrips';
 import PlacePicker, { type PickedPlace } from '@/components/PlacePicker';
 const MapLocationPicker = lazy(() => import('@/components/MapLocationPicker'));
+const RoutePreviewMap = lazy(() => import('@/components/RoutePreviewMap'));
 import ScheduledTripRequestsList from '@/components/ScheduledTripRequestsList';
 import ScheduledRideSearchPanel from '@/components/ScheduledRideSearchPanel';
 import type { useMyScheduledBookings } from '@/hooks/useMyScheduledBookings';
@@ -184,6 +185,7 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
 
   const [stopPickerOpen, setStopPickerOpen] = useState(false);
   const [mapPickerTarget, setMapPickerTarget] = useState<'origin' | 'destination' | 'stop' | null>(null);
+  const [showRoutePreview, setShowRoutePreview] = useState(false);
   const addStop = (place: PickedPlace) => {
     setStops((prev) => [...prev, { lat: place.lat, lng: place.lng, name: place.name }]);
     setStopPickerOpen(false);
@@ -684,6 +686,17 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
                     </p>
                   </div>
 
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    disabled={!destination}
+                    onClick={() => setShowRoutePreview(true)}
+                  >
+                    <RouteIcon className="w-4 h-4 mr-1.5" />
+                    Previsualizar ruta
+                  </Button>
+
                   <div className="flex items-center justify-between gap-2 glass rounded-lg px-3 py-2.5">
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-foreground flex items-center gap-1.5">
@@ -748,6 +761,18 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
               setMapPickerTarget(null);
             }}
             initialCenter={currentLocation}
+          />
+        </Suspense>
+      )}
+
+      {showRoutePreview && destination && (
+        <Suspense fallback={null}>
+          <RoutePreviewMap
+            isOpen={showRoutePreview}
+            onClose={() => setShowRoutePreview(false)}
+            origin={origin}
+            stops={stops}
+            destination={destination}
           />
         </Suspense>
       )}
