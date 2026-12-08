@@ -253,6 +253,13 @@
       "when": 1796662288743,
       "tag": "0035_apply_scheduled_trip_accepts_passengers",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796721768284,
+      "tag": "0036_add_trip_stops_and_detour_matching",
+      "breakpoints": true
     }
   ]
 }

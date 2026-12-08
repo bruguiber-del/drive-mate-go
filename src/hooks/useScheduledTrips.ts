@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import type { Json } from '@/integrations/supabase/types';
 import type { TripStop } from '@/hooks/useRecurringTrips';
 
 export interface ScheduledTrip {
@@ -95,7 +96,7 @@ export function useScheduledTrips() {
       origin_lat: trip.originLat ?? null,
       origin_lng: trip.originLng ?? null,
       accepts_passengers: trip.acceptsPassengers ?? true,
-      stops: trip.stops ?? [],
+      stops: (trip.stops ?? []) as unknown as Json,
     });
     if (error) throw new Error(error.message || 'No se pudo programar el viaje');
     await reload();
@@ -129,7 +130,7 @@ export function useScheduledTrips() {
       // del momento ANTERIOR y nunca llegaría el de la hora nueva.
       reminder_sent_at: null,
       accepts_passengers: trip.acceptsPassengers ?? true,
-      stops: trip.stops ?? [],
+      stops: (trip.stops ?? []) as unknown as Json,
     }).eq('id', id);
     if (error) throw new Error(error.message || 'No se pudo actualizar el viaje');
     await reload();

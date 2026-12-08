@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import type { Json } from '@/integrations/supabase/types';
 
 export interface TripStop {
   lat: number;
@@ -104,7 +105,7 @@ export function useRecurringTrips() {
       departure_time: trip.departureTime,
       days_of_week: trip.daysOfWeek,
       accepts_passengers: trip.acceptsPassengers ?? true,
-      stops: trip.stops ?? [],
+      stops: (trip.stops ?? []) as unknown as Json,
     });
     // El error de Supabase no es un Error normal (es un objeto plano con
     // .message) — lanzarlo tal cual hacía que el "instanceof Error" de quien
@@ -139,7 +140,7 @@ export function useRecurringTrips() {
       departure_time: trip.departureTime,
       days_of_week: trip.daysOfWeek,
       accepts_passengers: trip.acceptsPassengers ?? true,
-      stops: trip.stops ?? [],
+      stops: (trip.stops ?? []) as unknown as Json,
     }).eq('id', id);
     if (error) throw new Error(error.message || 'No se pudo actualizar el viaje habitual');
     await reload();
