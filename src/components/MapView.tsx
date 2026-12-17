@@ -152,7 +152,7 @@ interface MapViewProps {
   /** Si la consulta a Overpass (radares oficiales de OpenStreetMap) ha
    *  fallado del todo en vez de simplemente no encontrar nada — para poder
    *  avisar en pantalla, ver useOfficialRadars. */
-  onOfficialRadarsStatusChange?: (status: OfficialRadarsStatus) => void;
+  onOfficialRadarsStatusChange?: (status: OfficialRadarsStatus, count: number) => void;
   /** Para que el botón de brújula (fuera de este componente) sepa si ya
    *  hace falta mostrarse o si ocultarse porque ya está concedido. */
   onCompassPermissionChange?: (state: 'unknown' | 'granted' | 'denied' | 'unsupported') => void;
@@ -423,8 +423,8 @@ const MapView = ({
   // donde están todos posicionados").
   const { radars: officialRadars, status: officialRadarsStatus } = useOfficialRadars(mapReady, mapBounds);
   useEffect(() => {
-    onOfficialRadarsStatusChange?.(officialRadarsStatus);
-  }, [officialRadarsStatus, onOfficialRadarsStatusChange]);
+    onOfficialRadarsStatusChange?.(officialRadarsStatus, officialRadars.length);
+  }, [officialRadarsStatus, officialRadars.length, onOfficialRadarsStatusChange]);
 
   // Avisos reportados por usuarios que de verdad se enseñan: un radar NUEVO
   // (no el de base) necesita varias confirmaciones antes de fiarse — quien
