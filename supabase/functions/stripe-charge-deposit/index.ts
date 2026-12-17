@@ -9,8 +9,16 @@
 // reparto 88/12 ya hecho aquí es definitivo; si el conductor cancela el
 // viaje, se devuelve entera (ver cancel-scheduled-trip).
 //
-// Recibe: { tripPassengerId, depositAmountCents }. Devuelve:
+// Recibe: { tripPassengerId, depositAmountCents, passengerPrice }. Devuelve:
 // { paymentIntentId, status }.
+//
+// El cambio de estado a 'waiting_pickup' se hace aquí mismo, justo después
+// de cobrar — antes lo hacía el propio móvil del conductor en una segunda
+// llamada aparte (un simple .update() tras recibir la respuesta de esta
+// función). Si esa segunda llamada fallaba (red, app en segundo plano...),
+// la fianza quedaba cobrada pero la reserva seguía viéndose 'requested',
+// sin que nadie lo notara. Al estar todo en la misma función, ya no hay un
+// segundo viaje de red del que depender para que quede consistente.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Stripe from "npm:stripe@17";
@@ -38,12 +46,16 @@ Deno.serve(async (req) => {
   const stripe = new Stripe(stripeKey);
 
   const authHeader = req.headers.get("Authorization") ?? "";
-  const { tripPassengerId, depositAmountCents } = (await req.json().catch(() => ({}))) as {
+  const { tripPassengerId, depositAmountCents, passengerPrice } = (await req.json().catch(() => ({}))) as {
     tripPassengerId?: string;
     depositAmountCents?: number;
+    passengerPrice?: number;
   };
   if (!tripPassengerId || !depositAmountCents || depositAmountCents <= 0) {
     return json({ error: "falta tripPassengerId o depositAmountCents" }, 400);
+  }
+  if (typeof passengerPrice !== "number" || passengerPrice <= 0) {
+    return json({ error: "falta passengerPrice" }, 400);
   }
 
   const url = Deno.env.get("SUPABASE_URL")!;
@@ -122,7 +134,12 @@ Deno.serve(async (req) => {
 
   await admin
     .from("trip_passengers")
-    .update({ deposit_payment_intent_id: paymentIntent.id, deposit_amount_cents: amount })
+    .update({
+      deposit_payment_intent_id: paymentIntent.id,
+      deposit_amount_cents: amount,
+      status: "waiting_pickup",
+      price: passengerPrice,
+    })
     .eq("id", tripPassengerId);
 
   return json({ paymentIntentId: paymentIntent.id, status: paymentIntent.status });

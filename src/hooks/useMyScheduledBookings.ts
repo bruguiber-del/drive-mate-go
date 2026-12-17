@@ -175,11 +175,14 @@ export function useMyScheduledBookings(onTripStarted?: (tripId: string, driver: 
   );
 
   // Cancela la propia reserva — pierde la fianza si ya la había (ver
-  // stripe-charge-deposit), pero nada más se encarga de eso: la fianza ya
-  // cobrada se queda como está, solo se marca la fila.
+  // stripe-charge-deposit). Pasa por la función `cancel-scheduled-booking`
+  // en vez de un .update() directo porque también avisa al conductor por
+  // push (antes no se enteraba nunca, ni con la fianza ya cobrada).
   const cancel = useCallback(
     async (tripPassengerId: string) => {
-      const { error } = await supabase.from('trip_passengers').update({ status: 'cancelled' }).eq('id', tripPassengerId);
+      const { error } = await supabase.functions.invoke('cancel-scheduled-booking', {
+        body: { tripPassengerId },
+      });
       if (!error) await reload();
     },
     [reload],
