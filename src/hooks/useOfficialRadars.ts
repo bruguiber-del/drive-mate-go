@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { approxMetersBetween } from '@/lib/mapGeo';
 
 export interface OfficialRadar {
   id: string;
   lat: number;
   lng: number;
   maxspeedKmh: number | null;
+}
+
+/** Lo que de verdad se ve en el mapa ahora mismo — a diferencia de un radio
+ *  fijo alrededor de tu posición, esto crece solo si alejas el zoom, que es
+ *  justo lo que se pidió: "si hago pequeño el mapa, poder ver los radares
+ *  donde están todos posicionados". */
+export interface MapBoundsLike {
+  north: number;
+  south: number;
+  east: number;
+  west: number;
 }
 
 /**
@@ -24,25 +34,21 @@ const OVERPASS_MIRRORS = [
 
 const OVERPASS_TIMEOUT_MS = 10_000;
 
-/** Radio (m) de la zona que se consulta alrededor de la posición actual. */
-const FETCH_RADIUS_M = 8_000;
+/** Margen extra (fracción del tamaño visible) que se pide de más en cada
+ *  consulta — así un paneo pequeño del mapa no obliga a preguntar a
+ *  Overpass otra vez por una zona casi idéntica a la ya consultada. */
+const BOUNDS_MARGIN_FACTOR = 0.3;
 
-/** No merece la pena volver a preguntar a Overpass por cada metro que te
- *  mueves — solo cuando te has alejado bastante del centro de la última
- *  consulta, ni hace falta ni sería justo para un servicio gratuito. */
-const REFETCH_THRESHOLD_M = 3_000;
+/** Tope de tamaño (en grados) de una sola consulta — alejar el zoom hasta
+ *  ver medio país pediría miles de radares de golpe a un servicio gratuito
+ *  y de poco serviría en el mapa; a partir de aquí se deja de ampliar la
+ *  zona consultada (los radares ya cargados siguen viéndose igual). */
+const MAX_QUERY_SPAN_DEG = 2;
 
-/** Tope de tiempo entre dos consultas, aunque te muevas mucho más rápido
- *  que eso — para no abusar de un servicio público y gratuito. */
-const MIN_MS_BETWEEN_FETCHES = 20_000;
-
-function metersToDegreesLat(m: number): number {
-  return m / 111_320;
-}
-
-function metersToDegreesLng(m: number, atLat: number): number {
-  return m / (111_320 * Math.cos((atLat * Math.PI) / 180));
-}
+/** Tope de tiempo entre dos consultas, aunque cambies de zoom o te muevas
+ *  mucho más rápido que eso — para no abusar de un servicio público y
+ *  gratuito. */
+const MIN_MS_BETWEEN_FETCHES = 15_000;
 
 interface OverpassNode {
   id: number;
@@ -67,15 +73,52 @@ async function fetchFromMirror(url: string, bbox: string, signal: AbortSignal): 
   return res.json();
 }
 
+/** Recorta unos bounds al tamaño máximo de consulta, centrados en el mismo
+ *  punto — alejar el zoom más allá de esto no pide una zona más grande, se
+ *  queda en el tope. */
+function clampSpan(b: MapBoundsLike): MapBoundsLike {
+  const latSpan = Math.min(b.north - b.south, MAX_QUERY_SPAN_DEG);
+  const lngSpan = Math.min(b.east - b.west, MAX_QUERY_SPAN_DEG);
+  const latCenter = (b.north + b.south) / 2;
+  const lngCenter = (b.east + b.west) / 2;
+  return {
+    north: latCenter + latSpan / 2,
+    south: latCenter - latSpan / 2,
+    east: lngCenter + lngSpan / 2,
+    west: lngCenter - lngSpan / 2,
+  };
+}
+
+/** Los mismos bounds, ampliados un margen — la zona que de verdad se le
+ *  pide a Overpass, para no tener que repetir la consulta por cada paneo
+ *  pequeño dentro de lo ya traído. */
+function padBounds(b: MapBoundsLike): MapBoundsLike {
+  const latPad = (b.north - b.south) * BOUNDS_MARGIN_FACTOR;
+  const lngPad = (b.east - b.west) * BOUNDS_MARGIN_FACTOR;
+  return { north: b.north + latPad, south: b.south - latPad, east: b.east + lngPad, west: b.west - lngPad };
+}
+
+/** ¿La vista actual cabe sobradamente dentro de la última zona ya
+ *  consultada? Si sí, no hace falta preguntar de nuevo a Overpass. */
+function isComfortablyInside(current: MapBoundsLike, fetched: MapBoundsLike): boolean {
+  return (
+    current.north <= fetched.north &&
+    current.south >= fetched.south &&
+    current.east <= fetched.east &&
+    current.west >= fetched.west
+  );
+}
+
+function boundsToBbox(b: MapBoundsLike): string {
+  return `${b.south},${b.west},${b.north},${b.east}`;
+}
+
 /** null = todos los espejos fallaron (sin red, Overpass caído...) — distinto
  *  de un array vacío, que significa "se preguntó de verdad y no hay
  *  radares en esta zona". Antes no se distinguía, así que un fallo total
  *  de red era indistinguible en pantalla de una zona sin radares. */
-async function fetchOfficialRadars(center: [number, number]): Promise<OfficialRadar[] | null> {
-  const [lat, lng] = center;
-  const dLat = metersToDegreesLat(FETCH_RADIUS_M);
-  const dLng = metersToDegreesLng(FETCH_RADIUS_M, lat);
-  const bbox = `${lat - dLat},${lng - dLng},${lat + dLat},${lng + dLng}`;
+async function fetchOfficialRadars(bounds: MapBoundsLike): Promise<OfficialRadar[] | null> {
+  const bbox = boundsToBbox(bounds);
 
   for (const url of OVERPASS_MIRRORS) {
     const controller = new AbortController();
@@ -105,11 +148,13 @@ async function fetchOfficialRadars(center: [number, number]): Promise<OfficialRa
  * Radares fijos "de base" — ya existentes en la carretera según
  * OpenStreetMap, visibles sin que ningún usuario de la app tenga que
  * reportarlos. Complementan (no sustituyen) los avisos que sí reporta la
- * gente desde la propia app para radares nuevos, policía, obras...
+ * gente desde la propia app para radares nuevos, policía, obras... Se
+ * consultan según lo que de verdad se ve en el mapa (bounds), no un radio
+ * fijo: al alejar el zoom se pide (y se enseña) una zona más grande.
  */
 export type OfficialRadarsStatus = 'idle' | 'ok' | 'empty' | 'error';
 
-export function useOfficialRadars(enabled: boolean, center: [number, number] | null) {
+export function useOfficialRadars(enabled: boolean, bounds: MapBoundsLike | null) {
   const [radars, setRadars] = useState<OfficialRadar[]>([]);
   // Para poder avisar en pantalla cuando Overpass falla de verdad (en vez
   // de quedarse mudo igual que si la zona simplemente no tuviera radares)
@@ -117,29 +162,28 @@ export function useOfficialRadars(enabled: boolean, center: [number, number] | n
   // "no hay radares aquí" de "no se ha podido comprobar".
   const [status, setStatus] = useState<OfficialRadarsStatus>('idle');
   const seenIdsRef = useRef<Set<string>>(new Set());
-  const lastFetchCenterRef = useRef<[number, number] | null>(null);
+  const lastFetchBoundsRef = useRef<MapBoundsLike | null>(null);
   const lastFetchAtRef = useRef(0);
   const fetchingRef = useRef(false);
 
-  const maybeFetch = useCallback(async (c: [number, number]) => {
+  const maybeFetch = useCallback(async (b: MapBoundsLike) => {
     if (fetchingRef.current) return;
     const now = Date.now();
     if (now - lastFetchAtRef.current < MIN_MS_BETWEEN_FETCHES) return;
-    if (lastFetchCenterRef.current && approxMetersBetween(lastFetchCenterRef.current, c) < REFETCH_THRESHOLD_M) {
-      return;
-    }
+    if (lastFetchBoundsRef.current && isComfortablyInside(b, lastFetchBoundsRef.current)) return;
     fetchingRef.current = true;
-    lastFetchCenterRef.current = c;
+    const queryBounds = padBounds(clampSpan(b));
+    lastFetchBoundsRef.current = queryBounds;
     lastFetchAtRef.current = now;
     try {
-      const found = await fetchOfficialRadars(c);
+      const found = await fetchOfficialRadars(queryBounds);
       if (found === null) {
         setStatus('error');
       } else {
         setStatus(found.length ? 'ok' : 'empty');
-        // Se ACUMULA en vez de reemplazar: al moverte, los radares ya
-        // vistos no deben desaparecer del mapa solo porque ahora queden
-        // fuera del radio de la última consulta.
+        // Se ACUMULA en vez de reemplazar: al moverte o cambiar de zoom,
+        // los radares ya vistos no deben desaparecer del mapa solo porque
+        // ahora queden fuera de la zona de la última consulta.
         const fresh = found.filter((r) => !seenIdsRef.current.has(r.id));
         if (fresh.length) {
           fresh.forEach((r) => seenIdsRef.current.add(r.id));
@@ -152,17 +196,17 @@ export function useOfficialRadars(enabled: boolean, center: [number, number] | n
   }, []);
 
   useEffect(() => {
-    if (!enabled || !center) return;
-    maybeFetch(center);
-  }, [enabled, center, maybeFetch]);
+    if (!enabled || !bounds) return;
+    maybeFetch(bounds);
+  }, [enabled, bounds, maybeFetch]);
 
-  // Al desactivarse (fin de la navegación) se limpia todo — si se vuelve a
-  // navegar, mejor pedir datos frescos que arrastrar los de un viaje
-  // anterior que pudo quedar lejos de la zona nueva.
+  // Al desactivarse (mapa oculto) se limpia todo — al volver a activarse,
+  // mejor pedir datos frescos que arrastrar los de una sesión anterior que
+  // pudo quedar lejos de la zona nueva.
   useEffect(() => {
     if (!enabled) {
       seenIdsRef.current = new Set();
-      lastFetchCenterRef.current = null;
+      lastFetchBoundsRef.current = null;
       setRadars([]);
       setStatus('idle');
     }
