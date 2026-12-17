@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { supabase } from '@/integrations/supabase/client';
 
 export interface OfficialRadar {
   id: string;
@@ -18,22 +19,6 @@ export interface MapBoundsLike {
   west: number;
 }
 
-/**
- * Overpass es un servicio público y gratuito de consultas sobre el mapa de
- * OpenStreetMap — aquí se usa para traer los radares fijos YA mapeados por
- * la comunidad (`highway=speed_camera`), sin que ningún usuario de la app
- * tenga que reportarlos primero. Varios espejos por si el principal está
- * saturado (pasa a menudo con el servidor oficial) — se prueban en orden,
- * el primero que responda vale.
- */
-const OVERPASS_MIRRORS = [
-  'https://lz4.overpass-api.de/api/interpreter',
-  'https://overpass-api.de/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter',
-];
-
-const OVERPASS_TIMEOUT_MS = 10_000;
-
 /** Margen extra (fracción del tamaño visible) que se pide de más en cada
  *  consulta — así un paneo pequeño del mapa no obliga a preguntar a
  *  Overpass otra vez por una zona casi idéntica a la ya consultada. */
@@ -49,29 +34,6 @@ const MAX_QUERY_SPAN_DEG = 2;
  *  mucho más rápido que eso — para no abusar de un servicio público y
  *  gratuito. */
 const MIN_MS_BETWEEN_FETCHES = 15_000;
-
-interface OverpassNode {
-  id: number;
-  lat: number;
-  lon: number;
-  tags?: { maxspeed?: string };
-}
-
-interface OverpassResponse {
-  elements?: OverpassNode[];
-}
-
-async function fetchFromMirror(url: string, bbox: string, signal: AbortSignal): Promise<OverpassResponse> {
-  const body = `data=${encodeURIComponent(`[out:json][timeout:20];node["highway"="speed_camera"](${bbox});out body;`)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body,
-    signal,
-  });
-  if (!res.ok) throw new Error(`Overpass ${res.status}`);
-  return res.json();
-}
 
 /** Recorta unos bounds al tamaño máximo de consulta, centrados en el mismo
  *  punto — alejar el zoom más allá de esto no pide una zona más grande, se
@@ -109,39 +71,29 @@ function isComfortablyInside(current: MapBoundsLike, fetched: MapBoundsLike): bo
   );
 }
 
-function boundsToBbox(b: MapBoundsLike): string {
-  return `${b.south},${b.west},${b.north},${b.east}`;
-}
-
-/** null = todos los espejos fallaron (sin red, Overpass caído...) — distinto
- *  de un array vacío, que significa "se preguntó de verdad y no hay
- *  radares en esta zona". Antes no se distinguía, así que un fallo total
- *  de red era indistinguible en pantalla de una zona sin radares. */
+/** null = la función de backend no pudo traer datos (Overpass caído...) —
+ *  distinto de un array vacío, que significa "se preguntó de verdad y no
+ *  hay radares en esta zona". Antes no se distinguía, así que un fallo
+ *  total era indistinguible en pantalla de una zona sin radares.
+ *
+ *  La consulta a Overpass se hace en el backend (función `fetch-official-
+ *  radars`), no directamente desde el móvil — igual que ya se hace con los
+ *  precios de combustible, porque llamar a una API pública de terceros
+ *  directamente desde el WebView de la app no es fiable (sin CORS). */
 async function fetchOfficialRadars(bounds: MapBoundsLike): Promise<OfficialRadar[] | null> {
-  const bbox = boundsToBbox(bounds);
-
-  for (const url of OVERPASS_MIRRORS) {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), OVERPASS_TIMEOUT_MS);
-    try {
-      const data = await fetchFromMirror(url, bbox, controller.signal);
-      clearTimeout(timeoutId);
-      const elements = data?.elements ?? [];
-      return elements.map((el) => ({
-        id: `osm-${el.id}`,
-        lat: el.lat,
-        lng: el.lon,
-        maxspeedKmh: el.tags?.maxspeed ? Number(el.tags.maxspeed) || null : null,
-      }));
-    } catch (err) {
-      clearTimeout(timeoutId);
-      console.warn(`[radares] espejo ${url} falló`, err);
-      // Se prueba el siguiente espejo — si fallan todos, se mantiene lo que
-      // ya hubiera de una consulta anterior (ver abajo), no es un error que
-      // deba interrumpir la navegación.
+  try {
+    const { data, error } = await supabase.functions.invoke('fetch-official-radars', {
+      body: bounds,
+    });
+    if (error || !data || data.error) {
+      console.warn('[radares] fetch-official-radars falló', error ?? data?.error);
+      return null;
     }
+    return Array.isArray(data.radars) ? data.radars : null;
+  } catch (err) {
+    console.warn('[radares] fetch-official-radars falló', err);
+    return null;
   }
-  return null;
 }
 
 /**
