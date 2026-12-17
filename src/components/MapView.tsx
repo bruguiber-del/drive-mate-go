@@ -5,7 +5,7 @@ import { useRouting, RouteData, TravelMode } from '@/hooks/useRouting';
 import type { RoadAlert } from '@/hooks/useRoadAlerts';
 import { ROAD_ALERT_LABEL, RADAR_FORCE_FIELD_RADIUS_M, RADAR_TRUST_CONFIRMATIONS } from '@/lib/roadAlerts';
 import { useDeviceHeading } from '@/hooks/useDeviceHeading';
-import { useOfficialRadars } from '@/hooks/useOfficialRadars';
+import { useOfficialRadars, type OfficialRadarsStatus } from '@/hooks/useOfficialRadars';
 import { MAPBOX_TOKEN, MAPBOX_STYLE_URLS, type MapStyleId } from '@/lib/mapboxConfig';
 import {
   MIN_MOVE_METERS,
@@ -149,6 +149,10 @@ interface MapViewProps {
    *  voz/banner (fuera de este componente) avise exactamente de los
    *  mismos, no de la lista cruda de `roadAlerts`. */
   onVisibleRoadAlertsChange?: (alerts: RoadAlert[]) => void;
+  /** Si la consulta a Overpass (radares oficiales de OpenStreetMap) ha
+   *  fallado del todo en vez de simplemente no encontrar nada — para poder
+   *  avisar en pantalla, ver useOfficialRadars. */
+  onOfficialRadarsStatusChange?: (status: OfficialRadarsStatus) => void;
   /** Para que el botón de brújula (fuera de este componente) sepa si ya
    *  hace falta mostrarse o si ocultarse porque ya está concedido. */
   onCompassPermissionChange?: (state: 'unknown' | 'granted' | 'denied' | 'unsupported') => void;
@@ -207,6 +211,7 @@ const MapView = ({
   roadAlerts,
   onConfirmRoadAlert,
   onVisibleRoadAlertsChange,
+  onOfficialRadarsStatusChange,
   onCompassPermissionChange,
 }: MapViewProps) => {
   const mapContainer = useRef<HTMLDivElement>(null);
@@ -394,7 +399,10 @@ const MapView = ({
   // — se enseñan sin que ningún usuario los tenga que reportar primero.
   // Solo mientras hay ruta activa, igual que el resto de avisos de carretera
   // tiene sentido sobre todo navegando.
-  const officialRadars = useOfficialRadars(!!showRoute, userLocation);
+  const { radars: officialRadars, status: officialRadarsStatus } = useOfficialRadars(!!showRoute, userLocation);
+  useEffect(() => {
+    onOfficialRadarsStatusChange?.(officialRadarsStatus);
+  }, [officialRadarsStatus, onOfficialRadarsStatusChange]);
 
   // Avisos reportados por usuarios que de verdad se enseñan: un radar NUEVO
   // (no el de base) necesita varias confirmaciones antes de fiarse — quien

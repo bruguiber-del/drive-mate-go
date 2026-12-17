@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { getManeuverIcon } from "@/lib/maneuverIcons";
 import { useVoiceGuidance } from "@/hooks/useVoiceGuidance";
 import { useRoadAlerts, type RoadAlert } from "@/hooks/useRoadAlerts";
+import type { OfficialRadarsStatus } from "@/hooks/useOfficialRadars";
 import { ROAD_ALERT_LABEL, ROAD_ALERT_WARN_DISTANCE_M } from "@/lib/roadAlerts";
 import { useToast } from "@/components/ui/use-toast";
 import { ToastAction } from "@/components/ui/toast";
@@ -2099,6 +2100,28 @@ const Index = () => {
   // de base que sí se ve en el mapa pero aquí se quedaría mudo).
   const [visibleRoadAlerts, setVisibleRoadAlerts] = useState<RoadAlert[]>([]);
 
+  // Antes, si Overpass (radares oficiales de OpenStreetMap) fallaba de
+  // verdad (sin red, servidores caídos...) esto se quedaba mudo, igual que
+  // si la zona simplemente no tuviera ningún radar — imposible saber cuál
+  // de las dos pasaba sin mirar la consola. Un aviso solo la PRIMERA vez
+  // que falla en cada navegación (no en cada reintento fallido seguido).
+  const officialRadarsErrorShownRef = useRef(false);
+  const handleOfficialRadarsStatusChange = useCallback(
+    (status: OfficialRadarsStatus) => {
+      if (status === 'error' && !officialRadarsErrorShownRef.current) {
+        officialRadarsErrorShownRef.current = true;
+        toast({
+          title: 'No se pudieron comprobar los radares de la zona',
+          description: 'Revisa tu conexión — los avisos de otros conductores seguirán funcionando.',
+          duration: 4000,
+        });
+      } else if (status !== 'error') {
+        officialRadarsErrorShownRef.current = false;
+      }
+    },
+    [toast],
+  );
+
   // Para el botón de "activar brújula": MapView intenta pedir el permiso
   // solo al primer toque sobre el mapa, pero eso es invisible — si el
   // aviso nativo de iOS nunca llega a salir (navegador sin soporte,
@@ -2205,6 +2228,7 @@ const Index = () => {
         roadAlerts={roadAlerts.alerts}
         onConfirmRoadAlert={roadAlerts.confirmAlert}
         onVisibleRoadAlertsChange={setVisibleRoadAlerts}
+        onOfficialRadarsStatusChange={handleOfficialRadarsStatusChange}
         onCompassPermissionChange={setCompassPermissionState}
       >
         {/* Top Bar */}

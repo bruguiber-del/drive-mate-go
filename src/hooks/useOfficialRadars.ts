@@ -67,7 +67,11 @@ async function fetchFromMirror(url: string, bbox: string, signal: AbortSignal): 
   return res.json();
 }
 
-async function fetchOfficialRadars(center: [number, number]): Promise<OfficialRadar[]> {
+/** null = todos los espejos fallaron (sin red, Overpass caído...) — distinto
+ *  de un array vacío, que significa "se preguntó de verdad y no hay
+ *  radares en esta zona". Antes no se distinguía, así que un fallo total
+ *  de red era indistinguible en pantalla de una zona sin radares. */
+async function fetchOfficialRadars(center: [number, number]): Promise<OfficialRadar[] | null> {
   const [lat, lng] = center;
   const dLat = metersToDegreesLat(FETCH_RADIUS_M);
   const dLng = metersToDegreesLng(FETCH_RADIUS_M, lat);
@@ -86,14 +90,15 @@ async function fetchOfficialRadars(center: [number, number]): Promise<OfficialRa
         lng: el.lon,
         maxspeedKmh: el.tags?.maxspeed ? Number(el.tags.maxspeed) || null : null,
       }));
-    } catch {
+    } catch (err) {
       clearTimeout(timeoutId);
+      console.warn(`[radares] espejo ${url} falló`, err);
       // Se prueba el siguiente espejo — si fallan todos, se mantiene lo que
       // ya hubiera de una consulta anterior (ver abajo), no es un error que
       // deba interrumpir la navegación.
     }
   }
-  return [];
+  return null;
 }
 
 /**
@@ -102,8 +107,15 @@ async function fetchOfficialRadars(center: [number, number]): Promise<OfficialRa
  * reportarlos. Complementan (no sustituyen) los avisos que sí reporta la
  * gente desde la propia app para radares nuevos, policía, obras...
  */
+export type OfficialRadarsStatus = 'idle' | 'ok' | 'empty' | 'error';
+
 export function useOfficialRadars(enabled: boolean, center: [number, number] | null) {
   const [radars, setRadars] = useState<OfficialRadar[]>([]);
+  // Para poder avisar en pantalla cuando Overpass falla de verdad (en vez
+  // de quedarse mudo igual que si la zona simplemente no tuviera radares)
+  // — sin esto, alguien probando la función no tenía forma de distinguir
+  // "no hay radares aquí" de "no se ha podido comprobar".
+  const [status, setStatus] = useState<OfficialRadarsStatus>('idle');
   const seenIdsRef = useRef<Set<string>>(new Set());
   const lastFetchCenterRef = useRef<[number, number] | null>(null);
   const lastFetchAtRef = useRef(0);
@@ -121,7 +133,10 @@ export function useOfficialRadars(enabled: boolean, center: [number, number] | n
     lastFetchAtRef.current = now;
     try {
       const found = await fetchOfficialRadars(c);
-      if (found.length) {
+      if (found === null) {
+        setStatus('error');
+      } else {
+        setStatus(found.length ? 'ok' : 'empty');
         // Se ACUMULA en vez de reemplazar: al moverte, los radares ya
         // vistos no deben desaparecer del mapa solo porque ahora queden
         // fuera del radio de la última consulta.
@@ -149,8 +164,9 @@ export function useOfficialRadars(enabled: boolean, center: [number, number] | n
       seenIdsRef.current = new Set();
       lastFetchCenterRef.current = null;
       setRadars([]);
+      setStatus('idle');
     }
   }, [enabled]);
 
-  return radars;
+  return { radars, status };
 }
