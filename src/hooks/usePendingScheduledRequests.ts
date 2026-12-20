@@ -135,19 +135,17 @@ export function usePendingScheduledRequests() {
       const estimatedPriceCents = Math.round(estimate.passengerPrice * 100);
       const depositAmountCents = reservationDepositCents(estimatedPriceCents);
 
+      // El cambio de estado a 'waiting_pickup' lo hace la propia función
+      // justo después de cobrar — en el mismo paso, no en una segunda
+      // llamada aparte, para que cobro y aceptación no puedan desincronizarse
+      // si el móvil pierde conexión justo entre medias.
       const { data, error } = await supabase.functions.invoke('stripe-charge-deposit', {
-        body: { tripPassengerId: request.id, depositAmountCents },
+        body: { tripPassengerId: request.id, depositAmountCents, passengerPrice: estimate.passengerPrice },
       });
       const result = data as { paymentIntentId?: string; error?: string } | null;
       if (error || !result?.paymentIntentId) {
         throw new Error((await edgeFunctionErrorMessage(error, result)) ?? 'No se pudo cobrar la fianza');
       }
-
-      const { error: updateErr } = await supabase
-        .from('trip_passengers')
-        .update({ status: 'waiting_pickup', price: estimate.passengerPrice })
-        .eq('id', request.id);
-      if (updateErr) throw new Error(updateErr.message || 'No se pudo aceptar la reserva');
 
       await reload();
       return { ok: true as const };

@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { getManeuverIcon } from "@/lib/maneuverIcons";
 import { useVoiceGuidance } from "@/hooks/useVoiceGuidance";
 import { useRoadAlerts, type RoadAlert } from "@/hooks/useRoadAlerts";
+import type { OfficialRadarsStatus } from "@/hooks/useOfficialRadars";
 import { ROAD_ALERT_LABEL, ROAD_ALERT_WARN_DISTANCE_M } from "@/lib/roadAlerts";
 import { useToast } from "@/components/ui/use-toast";
 import { ToastAction } from "@/components/ui/toast";
@@ -2099,6 +2100,37 @@ const Index = () => {
   // de base que sí se ve en el mapa pero aquí se quedaría mudo).
   const [visibleRoadAlerts, setVisibleRoadAlerts] = useState<RoadAlert[]>([]);
 
+  // Antes, si Overpass (radares oficiales de OpenStreetMap) fallaba de
+  // verdad (sin red, servidores caídos...) esto se quedaba mudo, igual que
+  // si la zona simplemente no tuviera ningún radar — imposible saber cuál
+  // de las dos pasaba sin mirar la consola. Un aviso solo la PRIMERA vez
+  // que cambia a cada estado (no en cada repetición del mismo).
+  //
+  // TEMPORAL: también avisa en 'ok'/'empty' (no solo 'error') mientras se
+  // diagnostica por qué no aparecen radares en el móvil sin acceso a la
+  // consola — quitar los dos toasts de abajo (dejando solo el de 'error')
+  // en cuanto se confirme la causa real.
+  const lastOfficialRadarsStatusRef = useRef<string | null>(null);
+  const handleOfficialRadarsStatusChange = useCallback(
+    (status: OfficialRadarsStatus, count: number) => {
+      const key = `${status}:${count}`;
+      if (key === lastOfficialRadarsStatusRef.current) return;
+      lastOfficialRadarsStatusRef.current = key;
+      if (status === 'error') {
+        toast({
+          title: 'No se pudieron comprobar los radares de la zona',
+          description: 'Revisa tu conexión — los avisos de otros conductores seguirán funcionando.',
+          duration: 4000,
+        });
+      } else if (status === 'empty') {
+        toast({ title: '[Debug] Radares: consulta OK, 0 resultados en esta zona', duration: 4000 });
+      } else if (status === 'ok') {
+        toast({ title: `[Debug] Radares: ${count} encontrados en esta zona`, duration: 4000 });
+      }
+    },
+    [toast],
+  );
+
   // Para el botón de "activar brújula": MapView intenta pedir el permiso
   // solo al primer toque sobre el mapa, pero eso es invisible — si el
   // aviso nativo de iOS nunca llega a salir (navegador sin soporte,
@@ -2205,6 +2237,7 @@ const Index = () => {
         roadAlerts={roadAlerts.alerts}
         onConfirmRoadAlert={roadAlerts.confirmAlert}
         onVisibleRoadAlertsChange={setVisibleRoadAlerts}
+        onOfficialRadarsStatusChange={handleOfficialRadarsStatusChange}
         onCompassPermissionChange={setCompassPermissionState}
       >
         {/* Top Bar */}

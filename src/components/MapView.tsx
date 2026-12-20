@@ -5,7 +5,7 @@ import { useRouting, RouteData, TravelMode } from '@/hooks/useRouting';
 import type { RoadAlert } from '@/hooks/useRoadAlerts';
 import { ROAD_ALERT_LABEL, RADAR_FORCE_FIELD_RADIUS_M, RADAR_TRUST_CONFIRMATIONS } from '@/lib/roadAlerts';
 import { useDeviceHeading } from '@/hooks/useDeviceHeading';
-import { useOfficialRadars } from '@/hooks/useOfficialRadars';
+import { useOfficialRadars, type OfficialRadarsStatus, type MapBoundsLike } from '@/hooks/useOfficialRadars';
 import { MAPBOX_TOKEN, MAPBOX_STYLE_URLS, type MapStyleId } from '@/lib/mapboxConfig';
 import {
   MIN_MOVE_METERS,
@@ -149,6 +149,10 @@ interface MapViewProps {
    *  voz/banner (fuera de este componente) avise exactamente de los
    *  mismos, no de la lista cruda de `roadAlerts`. */
   onVisibleRoadAlertsChange?: (alerts: RoadAlert[]) => void;
+  /** Si la consulta a Overpass (radares oficiales de OpenStreetMap) ha
+   *  fallado del todo en vez de simplemente no encontrar nada — para poder
+   *  avisar en pantalla, ver useOfficialRadars. */
+  onOfficialRadarsStatusChange?: (status: OfficialRadarsStatus, count: number) => void;
   /** Para que el botón de brújula (fuera de este componente) sepa si ya
    *  hace falta mostrarse o si ocultarse porque ya está concedido. */
   onCompassPermissionChange?: (state: 'unknown' | 'granted' | 'denied' | 'unsupported') => void;
@@ -207,6 +211,7 @@ const MapView = ({
   roadAlerts,
   onConfirmRoadAlert,
   onVisibleRoadAlertsChange,
+  onOfficialRadarsStatusChange,
   onCompassPermissionChange,
 }: MapViewProps) => {
   const mapContainer = useRef<HTMLDivElement>(null);
@@ -390,11 +395,36 @@ const MapView = ({
     return nearestPointOnRoute(markerLocation, route.coordinates) ?? markerLocation;
   }, [markerLocation, route]);
 
-  // Radares fijos "de base" (OpenStreetMap) alrededor de la posición actual
-  // — se enseñan sin que ningún usuario los tenga que reportar primero.
-  // Solo mientras hay ruta activa, igual que el resto de avisos de carretera
-  // tiene sentido sobre todo navegando.
-  const officialRadars = useOfficialRadars(!!showRoute, userLocation);
+  // Lo que de verdad se ve en el mapa ahora mismo — para pedir radares de
+  // esa misma zona (ver abajo): al alejar el zoom, esto crece solo, así que
+  // la consulta y los radares que se enseñan crecen con él.
+  const [mapBounds, setMapBounds] = useState<MapBoundsLike | null>(null);
+  useEffect(() => {
+    if (!map.current || !mapReady) return;
+    const m = map.current;
+    const updateBounds = () => {
+      const b = m.getBounds();
+      if (!b) return;
+      setMapBounds({ north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() });
+    };
+    updateBounds();
+    m.on('moveend', updateBounds);
+    m.on('zoomend', updateBounds);
+    return () => {
+      m.off('moveend', updateBounds);
+      m.off('zoomend', updateBounds);
+    };
+  }, [mapReady]);
+
+  // Radares fijos "de base" (OpenStreetMap) de la zona visible del mapa —
+  // se enseñan sin que ningún usuario los tenga que reportar primero, y ya
+  // no solo mientras hay ruta activa: también mirando el mapa sin navegar,
+  // a petición explícita ("si hago pequeño el mapa, poder ver los radares
+  // donde están todos posicionados").
+  const { radars: officialRadars, status: officialRadarsStatus } = useOfficialRadars(mapReady, mapBounds);
+  useEffect(() => {
+    onOfficialRadarsStatusChange?.(officialRadarsStatus, officialRadars.length);
+  }, [officialRadarsStatus, officialRadars.length, onOfficialRadarsStatusChange]);
 
   // Avisos reportados por usuarios que de verdad se enseñan: un radar NUEVO
   // (no el de base) necesita varias confirmaciones antes de fiarse — quien
