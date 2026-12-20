@@ -139,7 +139,7 @@ const Index = () => {
     () => (localStorage.getItem('vimatch_map_style') as MapStyleId | null) ?? 'standard',
   );
   const handleCycleMapStyle = useCallback(() => {
-    const order: MapStyleId[] = ['standard', 'satellite', 'terrain'];
+    const order: MapStyleId[] = ['standard', 'light', 'satellite', 'terrain'];
     setMapStyleId((prev) => {
       const next = order[(order.indexOf(prev) + 1) % order.length];
       localStorage.setItem('vimatch_map_style', next);
@@ -2164,7 +2164,7 @@ const Index = () => {
     for (const alert of visibleRoadAlerts) {
       if (warnedAlertIdsRef.current.has(alert.id)) continue;
       const dist = approxMetersBetween(realUserLocation, [alert.lat, alert.lng]);
-      if (dist > ROAD_ALERT_WARN_DISTANCE_M) continue;
+      if (dist > ROAD_ALERT_WARN_DISTANCE_M[alert.kind]) continue;
       warnedAlertIdsRef.current.add(alert.id);
       const label = ROAD_ALERT_LABEL[alert.kind];
       toast({ title: `${label} a ${Math.round(dist)}m`, duration: 4000 });
