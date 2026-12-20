@@ -121,6 +121,35 @@ export function distanceAlongRoute(point: [number, number], route: [number, numb
   return cumulative;
 }
 
+/**
+ * Índices [inicio, fin] de `route` (0-based, inicio inclusive, fin
+ * exclusivo) que cubren la distancia acumulada [startM, endM] desde el
+ * principio de la ruta — para colorear de otro color un tramo concreto
+ * del trazado (p. ej. los 2km antes de un radar, o el recorrido completo
+ * de un radar de tramo), en vez de toda la ruta o nada.
+ *
+ * startM/endM se recortan a [0, longitud de la ruta] — un radar de tramo
+ * más largo que lo que queda de ruta simplemente colorea hasta el final.
+ */
+export function routeIndexRangeForDistance(
+  route: [number, number][],
+  startM: number,
+  endM: number,
+): [number, number] | null {
+  if (route.length < 2 || endM <= 0) return null;
+  const clampedStartM = Math.max(0, startM);
+  let cumulative = 0;
+  let startIdx: number | null = null;
+  let endIdx = route.length - 1;
+  for (let i = 0; i < route.length - 1; i += 1) {
+    if (startIdx === null && cumulative >= clampedStartM) startIdx = i;
+    if (cumulative >= endM) { endIdx = i; break; }
+    cumulative += approxMetersBetween(route[i], route[i + 1]);
+  }
+  if (startIdx === null) startIdx = route.length - 1;
+  return [startIdx, endIdx];
+}
+
 /** En qué segmento de `route` (índice del punto inicial, 0-based) cae tu
  *  posición — para leer, p. ej., el límite de velocidad de ESE tramo
  *  concreto (annotations=maxspeed de Mapbox da un valor por segmento,

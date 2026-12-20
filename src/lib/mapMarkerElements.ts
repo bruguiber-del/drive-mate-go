@@ -143,11 +143,15 @@ const RADAR_CAMERA_ICON_PATH =
 
 // Radar puntual (fijo) — rojo, el color que más se asocia a "cámara de
 // velocidad" y que lo distingue de un radar de tramo a simple vista.
-const RADAR_POINT_COLOR = 'hsl(355, 78%, 52%)';
+// Exportado: MapView también lo usa para colorear la ruta en los últimos
+// metros antes de llegar a uno (mismo color que el propio marcador, en
+// vez de un amarillo genérico sin relación).
+export const RADAR_POINT_COLOR = 'hsl(355, 78%, 52%)';
 // Radar de tramo (control de velocidad media en un recorrido) — morado,
 // para no confundirlo con el radar puntual aunque el mapa esté en modo
-// nocturno; el km de recorrido ya viene en la propia etiqueta.
-const RADAR_TRAMO_COLOR = 'hsl(265, 65%, 58%)';
+// nocturno; el km de recorrido ya viene en la propia etiqueta. Exportado
+// por el mismo motivo que RADAR_POINT_COLOR.
+export const RADAR_TRAMO_COLOR = 'hsl(265, 65%, 58%)';
 
 export const buildRadarMarkerEl = (isTramo: boolean, label: string) =>
   buildMarkerEl(isTramo ? RADAR_TRAMO_COLOR : RADAR_POINT_COLOR, RADAR_CAMERA_ICON_PATH, label);

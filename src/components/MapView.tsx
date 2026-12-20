@@ -3,7 +3,7 @@ import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { useRouting, RouteData, TravelMode } from '@/hooks/useRouting';
 import type { RoadAlert } from '@/hooks/useRoadAlerts';
-import { ROAD_ALERT_LABEL, RADAR_TRUST_CONFIRMATIONS } from '@/lib/roadAlerts';
+import { ROAD_ALERT_LABEL, RADAR_TRUST_CONFIRMATIONS, ROAD_ALERT_WARN_DISTANCE_M } from '@/lib/roadAlerts';
 import { useDeviceHeading } from '@/hooks/useDeviceHeading';
 import { useOfficialRadars, type OfficialRadarsStatus, type MapBoundsLike } from '@/hooks/useOfficialRadars';
 import { MAPBOX_TOKEN, MAPBOX_STYLE_URLS, type MapStyleId } from '@/lib/mapboxConfig';
@@ -18,6 +18,8 @@ import {
   nearestPointOnRoute,
   nearestRouteSegmentIndex,
   remainingRouteFrom,
+  distanceAlongRoute,
+  routeIndexRangeForDistance,
   TIER_CAMERA,
   type SpeedTier,
 } from '@/lib/mapGeo';
@@ -28,6 +30,7 @@ import {
   ROUTE_BEFORE_STOP_COLOR,
   TRAFFIC_BORDER_COLOR_EXPR,
   TRAFFIC_BORDER_FILTER,
+  type RouteWarnRange,
 } from '@/lib/mapGeoJSON';
 import {
   WAYPOINT_COLORS,
@@ -38,6 +41,8 @@ import {
   buildDriverMarkerEl,
   buildRoadAlertMarkerEl,
   buildRadarMarkerEl,
+  RADAR_POINT_COLOR,
+  RADAR_TRAMO_COLOR,
   buildGroupPeerCarMarkerEl,
   buildGroupPeerStopMarkerEl,
 } from '@/lib/mapMarkerElements';
@@ -166,6 +171,8 @@ const SRC_ROUTE = 'vm-route';
 const LYR_ROUTE = 'vm-route-line';
 const LYR_ROUTE_TRAFFIC = 'vm-route-traffic';
 const LYR_ROUTE_BEFORE_STOP = 'vm-route-before-stop';
+const LYR_ROUTE_RADAR_WARN = 'vm-route-radar-warn';
+const LYR_ROUTE_RADAR_TRAMO_WARN = 'vm-route-radar-tramo-warn';
 const SRC_PREVIEW = 'vm-preview';
 const LYR_PREVIEW = 'vm-preview-line';
 const SRC_DRIVER_ROUTE = 'vm-driver-route';
@@ -998,6 +1005,8 @@ const MapView = ({
     }
 
     const removeRouteLayers = () => {
+      if (m.getLayer(LYR_ROUTE_RADAR_TRAMO_WARN)) m.removeLayer(LYR_ROUTE_RADAR_TRAMO_WARN);
+      if (m.getLayer(LYR_ROUTE_RADAR_WARN)) m.removeLayer(LYR_ROUTE_RADAR_WARN);
       if (m.getLayer(LYR_ROUTE_BEFORE_STOP)) m.removeLayer(LYR_ROUTE_BEFORE_STOP);
       if (m.getLayer(LYR_ROUTE)) m.removeLayer(LYR_ROUTE);
       if (m.getLayer(LYR_ROUTE_TRAFFIC)) m.removeLayer(LYR_ROUTE_TRAFFIC);
@@ -1029,7 +1038,26 @@ const MapView = ({
 
     // Morado hasta la parada añadida desde el buscador, azul después.
     const splitIndex = purpleUntilStop ? nearestCoordIndex(visibleCoordinates, purpleUntilStop) : null;
-    const data = toRouteGeoJSON(visibleCoordinates, visibleCongestion, splitIndex);
+
+    // Tramos de la ruta a pintar del color de un radar en vez de azul: los
+    // últimos ROAD_ALERT_WARN_DISTANCE_M (2km) antes de uno puntual —así
+    // avisa con tiempo en la propia carretera, no con un círculo fijo
+    // alrededor de cualquier radar esté o no en tu camino—, o el tramo
+    // entero (de principio a fin) de uno de tramo. Un radar que no está en
+    // esta ruta (distanceAlongRoute null) no pinta nada.
+    const warnRanges: RouteWarnRange[] = [];
+    for (const alert of visibleRoadAlerts) {
+      if (alert.kind !== 'radar' && alert.kind !== 'radar_tramo') continue;
+      const alongRoute = distanceAlongRoute([alert.lat, alert.lng], visibleCoordinates);
+      if (alongRoute == null) continue;
+      const [startM, endM] = alert.kind === 'radar_tramo'
+        ? [alongRoute, alongRoute + (alert.lengthKm ?? 0) * 1000]
+        : [alongRoute - ROAD_ALERT_WARN_DISTANCE_M.radar, alongRoute];
+      const idxRange = routeIndexRangeForDistance(visibleCoordinates, startM, endM);
+      if (idxRange) warnRanges.push({ range: idxRange, kind: alert.kind });
+    }
+
+    const data = toRouteGeoJSON(visibleCoordinates, visibleCongestion, splitIndex, warnRanges);
     try {
       const src = m.getSource(SRC_ROUTE) as mapboxgl.GeoJSONSource | undefined;
       if (src) {
@@ -1075,6 +1103,33 @@ const MapView = ({
             'line-opacity': 0.95,
           },
         });
+        // Encima de todo: los tramos de aviso de radar, en su mismo color
+        // (rojo puntual / morado de tramo) — así se nota en la propia
+        // carretera, no solo en un marcador o un toast.
+        m.addLayer({
+          id: LYR_ROUTE_RADAR_WARN,
+          type: 'line',
+          source: SRC_ROUTE,
+          filter: ['==', ['get', 'warn'], 'radar'],
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: {
+            'line-color': RADAR_POINT_COLOR,
+            'line-width': 6,
+            'line-opacity': 0.95,
+          },
+        });
+        m.addLayer({
+          id: LYR_ROUTE_RADAR_TRAMO_WARN,
+          type: 'line',
+          source: SRC_ROUTE,
+          filter: ['==', ['get', 'warn'], 'radar_tramo'],
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: {
+            'line-color': RADAR_TRAMO_COLOR,
+            'line-width': 6,
+            'line-opacity': 0.95,
+          },
+        });
       }
     } catch (err) {
       // No se deja morir en silencio: si Mapbox rechaza el source/layer
@@ -1083,7 +1138,7 @@ const MapView = ({
       console.error('MapView: fallo al dibujar la ruta', err);
       removeRouteLayers();
     }
-  }, [route, showRoute, mapReady, styleRetryTick, purpleUntilStop, isNavigating, rawUserLocation]);
+  }, [route, showRoute, mapReady, styleRetryTick, purpleUntilStop, isNavigating, rawUserLocation, visibleRoadAlerts]);
 
   useEffect(() => {
     if (!map.current || !mapReady) return;

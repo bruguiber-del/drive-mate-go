@@ -9,6 +9,7 @@ import {
   nearestPointOnRoute,
   distanceAlongRoute,
   nearestRouteSegmentIndex,
+  routeIndexRangeForDistance,
 } from './mapGeo';
 
 describe('approxMetersBetween', () => {
@@ -236,6 +237,48 @@ describe('nearestRouteSegmentIndex', () => {
 
   it('returns null for a real detour, far from the route', () => {
     expect(nearestRouteSegmentIndex([0.0015, 0.01], threeSegmentRoute)).toBeNull();
+  });
+});
+
+describe('routeIndexRangeForDistance', () => {
+  // 4 puntos, 3 segmentos de ~111.32m cada uno (1° lat = 111.32km, aquí
+  // 0.001°) — igual que threeSegmentRoute de arriba.
+  const route: [number, number][] = [
+    [0, 0],
+    [0.001, 0],
+    [0.002, 0],
+    [0.003, 0],
+  ];
+  const segmentM = approxMetersBetween(route[0], route[1]);
+
+  it('returns null for a route with fewer than 2 points', () => {
+    expect(routeIndexRangeForDistance([[0, 0]], 0, 100)).toBeNull();
+  });
+
+  it('returns null when the range is empty or behind the route', () => {
+    expect(routeIndexRangeForDistance(route, 0, 0)).toBeNull();
+    expect(routeIndexRangeForDistance(route, -500, -100)).toBeNull();
+  });
+
+  it('covers from the start for a short range near it', () => {
+    expect(routeIndexRangeForDistance(route, 0, segmentM)).toEqual([0, 1]);
+  });
+
+  it('clamps a negative start to the beginning of the route', () => {
+    expect(routeIndexRangeForDistance(route, -500, segmentM)).toEqual([0, 1]);
+  });
+
+  it('clamps an end beyond the route to its last point', () => {
+    expect(routeIndexRangeForDistance(route, 0, segmentM * 100)).toEqual([0, 3]);
+  });
+
+  it('finds a range starting partway through the route', () => {
+    // 150m cae dentro del segundo segmento (111.32–222.64m) — se redondea
+    // al vértice siguiente en vez de partir un segmento por la mitad.
+    const result = routeIndexRangeForDistance(route, segmentM * 1.5, segmentM * 2.5);
+    expect(result).not.toBeNull();
+    expect(result![0]).toBeGreaterThanOrEqual(1);
+    expect(result![1]).toBeGreaterThan(result![0]);
   });
 });
 
