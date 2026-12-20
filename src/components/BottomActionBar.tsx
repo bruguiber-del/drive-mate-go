@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import DriverToggle from "@/components/DriverToggle";
 import PassengerToggle from "@/components/PassengerToggle";
 import GroupToggle from "@/components/GroupToggle";
+import RadarsToggle from "@/components/RadarsToggle";
 import RoadAlertButton from "@/components/RoadAlertButton";
 import SpotifyJamButton from "@/components/SpotifyJamButton";
 import SpeedometerBadge, { type SpeedInfo } from "@/components/SpeedometerBadge";
@@ -36,6 +37,10 @@ interface BottomActionBarProps {
   /** Viaje activo — para guardar el enlace del Jam de Spotify en el viaje
    *  correcto y avisar a sus pasajeros. */
   tripId?: string | null;
+  /** true = se ven todos los radares de la zona (para planear ruta);
+   *  false (por defecto) = solo los cercanos o en la ruta seleccionada. */
+  showAllRadars?: boolean;
+  onRadarsToggle?: () => void;
 }
 
 /** Bottom overlay: the "start driving" CTA; the driver/passenger mode
@@ -61,6 +66,8 @@ const BottomActionBar = ({
   onRequestCompassPermission,
   onCycleMapStyle,
   tripId,
+  showAllRadars,
+  onRadarsToggle,
 }: BottomActionBarProps) => {
   return (
     <>
@@ -126,6 +133,9 @@ const BottomActionBar = ({
           modo. */}
       <div className="fixed right-3 z-30 pointer-events-none" style={{ bottom: overlayBottom(OVERLAY_BOTTOM_PX.cornerControls) }}>
         <div className="flex flex-col gap-2 items-center pointer-events-auto">
+          {onRadarsToggle && (
+            <RadarsToggle showAll={!!showAllRadars} onToggle={onRadarsToggle} />
+          )}
           <SpotifyJamButton tripId={tripId} />
           {onReportRoadAlert && (
             <RoadAlertButton location={roadAlertLocation ?? null} onReport={onReportRoadAlert} />

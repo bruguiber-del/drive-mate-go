@@ -3,7 +3,13 @@ import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { useRouting, RouteData, TravelMode } from '@/hooks/useRouting';
 import type { RoadAlert } from '@/hooks/useRoadAlerts';
-import { ROAD_ALERT_LABEL, RADAR_TRUST_CONFIRMATIONS, ROAD_ALERT_WARN_DISTANCE_M } from '@/lib/roadAlerts';
+import {
+  ROAD_ALERT_LABEL,
+  RADAR_TRUST_CONFIRMATIONS,
+  ROAD_ALERT_WARN_DISTANCE_M,
+  RADAR_NEARBY_RADIUS_M,
+  RADAR_ON_ROUTE_RADIUS_M,
+} from '@/lib/roadAlerts';
 import { useDeviceHeading } from '@/hooks/useDeviceHeading';
 import { useOfficialRadars, type OfficialRadarsStatus, type MapBoundsLike } from '@/hooks/useOfficialRadars';
 import { MAPBOX_TOKEN, MAPBOX_STYLE_URLS, type MapStyleId } from '@/lib/mapboxConfig';
@@ -19,6 +25,7 @@ import {
   nearestRouteSegmentIndex,
   remainingRouteFrom,
   distanceAlongRoute,
+  distanceToRoute,
   routeIndexRangeForDistance,
   TIER_CAMERA,
   type SpeedTier,
@@ -154,6 +161,12 @@ interface MapViewProps {
    *  voz/banner (fuera de este componente) avise exactamente de los
    *  mismos, no de la lista cruda de `roadAlerts`. */
   onVisibleRoadAlertsChange?: (alerts: RoadAlert[]) => void;
+  /** true = se dibujan TODOS los radares (puntual/tramo) de la zona
+   *  visible — por defecto (false/undefined) solo se dibujan los que
+   *  están cerca de ti o en la ruta seleccionada. No afecta a los avisos
+   *  de voz/pantalla (onVisibleRoadAlertsChange sigue llevando la lista
+   *  completa) ni al coloreado de la ruta: solo a qué marcadores se ven. */
+  showAllRadars?: boolean;
   /** Si la consulta a Overpass (radares oficiales de OpenStreetMap) ha
    *  fallado del todo en vez de simplemente no encontrar nada — para poder
    *  avisar en pantalla, ver useOfficialRadars. */
@@ -215,6 +228,7 @@ const MapView = ({
   roadAlerts,
   onConfirmRoadAlert,
   onVisibleRoadAlertsChange,
+  showAllRadars,
   onOfficialRadarsStatusChange,
   onCompassPermissionChange,
 }: MapViewProps) => {
@@ -1223,12 +1237,31 @@ const MapView = ({
     roadAlertMarkersRef.current.forEach(mk => mk.remove());
     roadAlertMarkersRef.current = [];
 
-    if (!visibleRoadAlerts.length) {
+    // Por defecto (showAllRadars=false) solo se DIBUJAN los radares
+    // cercanos a ti o en la ruta seleccionada — el resto de tipos de
+    // aviso (policía, obras...) se siguen enseñando siempre, y los avisos
+    // de voz/pantalla (fuera de este efecto) usan la lista completa sin
+    // filtrar, así que avisan igual aunque el marcador no se vea.
+    const radarsToRender = showAllRadars
+      ? visibleRoadAlerts
+      : visibleRoadAlerts.filter((alert) => {
+          if (alert.kind !== 'radar' && alert.kind !== 'radar_tramo') return true;
+          if (markerLocation && approxMetersBetween(markerLocation, [alert.lat, alert.lng]) <= RADAR_NEARBY_RADIUS_M) {
+            return true;
+          }
+          if (showRoute && route && route.coordinates.length >= 2) {
+            const d = distanceToRoute([alert.lat, alert.lng], route.coordinates);
+            if (d != null && d <= RADAR_ON_ROUTE_RADIUS_M) return true;
+          }
+          return false;
+        });
+
+    if (!radarsToRender.length) {
       requestAnimationFrame(updateMarkerLabelVisibility);
       return;
     }
 
-    for (const alert of visibleRoadAlerts) {
+    for (const alert of radarsToRender) {
       // El radar de tramo necesita decir cuánto dura el control — el resto
       // de tipos no llevan ningún dato extra en la etiqueta. Un radar
       // reportado que todavía no ha llegado a las confirmaciones que hacen
@@ -1283,7 +1316,7 @@ const MapView = ({
       roadAlertMarkersRef.current.push(marker);
     }
     requestAnimationFrame(updateMarkerLabelVisibility);
-  }, [visibleRoadAlerts, mapReady, onConfirmRoadAlert, updateMarkerLabelVisibility, styleRetryTick]);
+  }, [visibleRoadAlerts, mapReady, onConfirmRoadAlert, updateMarkerLabelVisibility, styleRetryTick, showAllRadars, markerLocation, showRoute, route]);
 
   // ── Google-Maps-like 3D camera when navigating ────────────────────────────
   useEffect(() => {

@@ -56,6 +56,20 @@ export const ROAD_ALERT_WARN_DISTANCE_M: Record<RoadAlertKind, number> = {
   atasco: 600,
 };
 
+/** Por defecto (botón de radares en "Off") solo se enseñan en el mapa los
+ *  radares que están cerca de ti o en la ruta seleccionada — no todos los
+ *  de la zona visible, que puede ser mucho más grande que por donde vas a
+ *  pasar de verdad. Esto NO afecta a los avisos de voz/pantalla (esos
+ *  saltan igual estés donde estés) ni al coloreado de la ruta — solo a
+ *  qué radares se dibujan como marcador en el mapa. */
+export const RADAR_NEARBY_RADIUS_M = 5000;
+
+/** Más margen que el que usa el coloreado de ruta (pensado para saber EN
+ *  QUÉ PUNTO exacto de la ruta estás) — aquí solo hace falta saber si un
+ *  radar es relevante para el trayecto que vas a hacer, así que un radar
+ *  a un par de calles de la ruta también cuenta como "en la ruta". */
+export const RADAR_ON_ROUTE_RADIUS_M = 300;
+
 /** Rango razonable (km) para la duración de un radar de tramo al
  *  reportarlo — evita que alguien meta un número absurdo por error. */
 export const RADAR_TRAMO_KM_RANGE = { min: 1, max: 30, default: 3 } as const;
