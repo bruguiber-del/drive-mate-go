@@ -87,6 +87,19 @@ export function nearestPointOnRoute(
 const ROUTE_PROGRESS_MAX_M = 80;
 
 /**
+ * Distancia perpendicular (m) de `point` a la polilínea `route` entera —
+ * sin ningún tope, a diferencia de nearestPointOnRoute/distanceAlongRoute
+ * (pensadas para "enganchar" el GPS a la vía o seguir el progreso de
+ * navegación). Para decidir si algo (p. ej. un radar) está "en la ruta
+ * seleccionada" aunque esté a varios cientos de metros, el caso de uso
+ * decide su propio umbral en vez de uno fijo aquí.
+ */
+export function distanceToRoute(point: [number, number], route: [number, number][]): number | null {
+  const best = projectOntoRoute(point, route);
+  return best ? Math.sqrt(best.distSq) : null;
+}
+
+/**
  * Distancia (m) desde el inicio de `route` hasta el punto de la polilínea
  * más cercano a `point` — a diferencia de nearestPointOnRoute(), que
  * devuelve UN PUNTO, esto devuelve CUÁNTO llevas recorrido de la ruta.

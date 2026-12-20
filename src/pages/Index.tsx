@@ -28,6 +28,16 @@ import { useNavigate } from "react-router-dom";
 import { AnimatePresence } from "framer-motion";
 import { X, Search, Loader2, CalendarClock, Locate } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { getManeuverIcon } from "@/lib/maneuverIcons";
 import { useVoiceGuidance } from "@/hooks/useVoiceGuidance";
 import { useRoadAlerts, type RoadAlert } from "@/hooks/useRoadAlerts";
@@ -140,11 +150,26 @@ const Index = () => {
   );
   const handleCycleMapStyle = useCallback(() => {
     const order: MapStyleId[] = ['standard', 'light', 'satellite', 'terrain'];
-    const next = order[(order.indexOf(mapStyleId) + 1) % order.length];
-    localStorage.setItem('vimatch_map_style', next);
-    setMapStyleId(next);
-    toast({ title: `Mapa: ${MAP_STYLE_LABELS[next]}`, duration: 1500 });
-  }, [mapStyleId, toast]);
+    setMapStyleId((prev) => {
+      const next = order[(order.indexOf(prev) + 1) % order.length];
+      localStorage.setItem('vimatch_map_style', next);
+      toast({ title: `Mapa: ${MAP_STYLE_LABELS[next]}`, duration: 1500 });
+      return next;
+    });
+  }, [toast]);
+  // Por defecto solo se ven en el mapa los radares cercanos o en la ruta
+  // seleccionada — activar "todos" se pide explícitamente cada vez (no se
+  // recuerda saltado), porque es justo la explicación de qué cambia la
+  // que el usuario pidió mostrar antes de encenderlo.
+  const [showAllRadars, setShowAllRadars] = useState(false);
+  const [showRadarsExplainer, setShowRadarsExplainer] = useState(false);
+  const handleRadarsToggle = useCallback(() => {
+    if (showAllRadars) {
+      setShowAllRadars(false);
+      return;
+    }
+    setShowRadarsExplainer(true);
+  }, [showAllRadars]);
   const [showGroupSheet, setShowGroupSheet] = useState(false);
   const [groupId, setGroupId] = useState<string | null>(null);
   const [groupCode, setGroupCode] = useState<string | null>(null);
@@ -2238,6 +2263,7 @@ const Index = () => {
         onVisibleRoadAlertsChange={setVisibleRoadAlerts}
         onOfficialRadarsStatusChange={handleOfficialRadarsStatusChange}
         onCompassPermissionChange={setCompassPermissionState}
+        showAllRadars={showAllRadars}
       >
         {/* Top Bar */}
         <GpsStatusBanner status={gpsStatus} />
@@ -2413,10 +2439,37 @@ const Index = () => {
           onRequestCompassPermission={handleRequestCompassPermission}
           onCycleMapStyle={handleCycleMapStyle}
           tripId={trip.activeTripId}
+          showAllRadars={showAllRadars}
+          onRadarsToggle={handleRadarsToggle}
         />
       </MapView>
       </Suspense>
       </ErrorBoundary>
+
+      <AlertDialog open={showRadarsExplainer} onOpenChange={setShowRadarsExplainer}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Ver todos los radares del mapa</AlertDialogTitle>
+            <AlertDialogDescription>
+              Si lo activas, verás en el mapa todos los radares de la zona visible, útil para
+              planear una ruta mejor. Si lo dejas apagado (opción por defecto), los avisos de
+              radar por voz y en pantalla te saltan igualmente cuando te acercas a uno, pero no
+              se dibujan todos los radares en el mapa, solo los que tienes cerca o en tu ruta.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setShowAllRadars(true);
+                setShowRadarsExplainer(false);
+              }}
+            >
+              Activar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Active Trip View */}
       <AnimatePresence>
