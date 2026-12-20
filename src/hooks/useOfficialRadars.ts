@@ -71,27 +71,33 @@ function isComfortablyInside(current: MapBoundsLike, fetched: MapBoundsLike): bo
   );
 }
 
-/** null = la función de backend no pudo traer datos (Overpass caído...) —
- *  distinto de un array vacío, que significa "se preguntó de verdad y no
- *  hay radares en esta zona". Antes no se distinguía, así que un fallo
- *  total era indistinguible en pantalla de una zona sin radares.
+/** null = no se pudo leer la tabla — distinto de un array vacío, que
+ *  significa "se preguntó de verdad y no hay radares en esta zona".
  *
- *  La consulta a Overpass se hace en el backend (función `fetch-official-
- *  radars`), no directamente desde el móvil — igual que ya se hace con los
- *  precios de combustible, porque llamar a una API pública de terceros
- *  directamente desde el WebView de la app no es fiable (sin CORS). */
+ *  Los radares se leen de public.official_radars, igual que cualquier
+ *  otro dato de la app (misma fiabilidad que el resto de consultas a
+ *  Supabase). Antes se pedían a Overpass EN DIRECTO desde el móvil en
+ *  cada movimiento del mapa, pero los espejos públicos y gratuitos de
+ *  Overpass no son fiables mientras conduces — ahora un cron en segundo
+ *  plano (función refresh-official-radars) mantiene esta tabla
+ *  actualizada cada pocas horas, así que el móvil nunca depende de
+ *  Overpass en el momento. */
 async function fetchOfficialRadars(bounds: MapBoundsLike): Promise<OfficialRadar[] | null> {
   try {
-    const { data, error } = await supabase.functions.invoke('fetch-official-radars', {
-      body: bounds,
-    });
-    if (error || !data || data.error) {
-      console.warn('[radares] fetch-official-radars falló', error ?? data?.error);
+    const { data, error } = await supabase
+      .from('official_radars')
+      .select('id, lat, lng, maxspeed_kmh')
+      .gte('lat', bounds.south)
+      .lte('lat', bounds.north)
+      .gte('lng', bounds.west)
+      .lte('lng', bounds.east);
+    if (error) {
+      console.warn('[radares] lectura de official_radars falló', error);
       return null;
     }
-    return Array.isArray(data.radars) ? data.radars : null;
+    return (data ?? []).map((r) => ({ id: r.id, lat: r.lat, lng: r.lng, maxspeedKmh: r.maxspeed_kmh }));
   } catch (err) {
-    console.warn('[radares] fetch-official-radars falló', err);
+    console.warn('[radares] lectura de official_radars falló', err);
     return null;
   }
 }
