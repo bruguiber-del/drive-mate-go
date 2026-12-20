@@ -48,13 +48,24 @@ function json(body: unknown, status = 200) {
   });
 }
 
-async function fetchFromMirror(url: string, bbox: string, timeoutMs: number): Promise<OverpassResponse> {
-  const body = `data=${encodeURIComponent(`[out:json][timeout:55];node["highway"="speed_camera"](${bbox});out body;`)}`;
+// Supabase mata la función a los 150s de arrancar — con eso hay que
+// contar siempre, sobre todo ahora mismo que varios espejos públicos
+// están caídos y "fallan" solo después de agotar su propio timeout. Un
+// timeout largo (60s) multiplicado por reintentos y varios espejos podía
+// superar de sobra ese límite y la función moría sin llegar a guardar
+// nada (ni siquiera la primera región). Por eso aquí: timeout corto por
+// intento, sin reintentos del mismo espejo, y un plazo global que corta
+// en seco en cuanto se acerca al límite real de la plataforma.
+const PER_MIRROR_TIMEOUT_MS = 10_000;
+const GLOBAL_DEADLINE_MS = 120_000;
+
+async function fetchFromMirror(url: string, bbox: string): Promise<OverpassResponse> {
+  const body = `data=${encodeURIComponent(`[out:json][timeout:25];node["highway"="speed_camera"](${bbox});out body;`)}`;
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: AbortSignal.timeout(PER_MIRROR_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`Overpass ${response.status}`);
   const text = await response.text();
@@ -63,18 +74,17 @@ async function fetchFromMirror(url: string, bbox: string, timeoutMs: number): Pr
   return data;
 }
 
-// No hay nadie esperando en el momento (corre en segundo plano), así que
-// aquí sí merece la pena reintentar cada espejo un par de veces antes de
-// pasar al siguiente, en vez de descartarlo a la primera.
-async function fetchRegion(bbox: string): Promise<OverpassNode[] | null> {
+async function fetchRegion(bbox: string, deadlineAt: number): Promise<OverpassNode[] | null> {
   for (const url of OVERPASS_MIRRORS) {
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        const data = await fetchFromMirror(url, bbox, 60_000);
-        return data.elements ?? [];
-      } catch (e) {
-        console.warn(`[radares] ${url} intento ${attempt} falló:`, e instanceof Error ? e.message : e);
-      }
+    if (Date.now() > deadlineAt) {
+      console.warn("[radares] plazo global agotado, se deja de intentar");
+      return null;
+    }
+    try {
+      const data = await fetchFromMirror(url, bbox);
+      return data.elements ?? [];
+    } catch (e) {
+      console.warn(`[radares] ${url} falló:`, e instanceof Error ? e.message : e);
     }
   }
   return null;
@@ -87,13 +97,14 @@ Deno.serve(async (req) => {
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const admin = createClient(supabaseUrl, serviceRoleKey);
+  const deadlineAt = Date.now() + GLOBAL_DEADLINE_MS;
 
   let totalFound = 0;
   let regionsFailed = 0;
 
   for (const r of REGIONS) {
     const bbox = `${r.south},${r.west},${r.north},${r.east}`;
-    const nodes = await fetchRegion(bbox);
+    const nodes = await fetchRegion(bbox, deadlineAt);
     if (nodes === null) {
       regionsFailed++;
       continue;
