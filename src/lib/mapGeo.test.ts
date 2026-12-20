@@ -7,6 +7,7 @@ import {
   markerScreenRotation,
   nextSpeedTier,
   nearestPointOnRoute,
+  distanceToRoute,
   distanceAlongRoute,
   nearestRouteSegmentIndex,
   routeIndexRangeForDistance,
@@ -159,6 +160,27 @@ describe('nearestPointOnRoute', () => {
     // desvío real, no ruido de GPS, así que no debe ocultarse.
     const farAway: [number, number] = [0.5, 0.01];
     expect(nearestPointOnRoute(farAway, straightRoute)).toBeNull();
+  });
+});
+
+describe('distanceToRoute', () => {
+  const straightRoute: [number, number][] = [
+    [0, 0],
+    [1, 0],
+  ];
+
+  it('returns null when the route has fewer than 2 points', () => {
+    expect(distanceToRoute([0.5, 0.0001], [[0, 0]])).toBeNull();
+    expect(distanceToRoute([0.5, 0.0001], [])).toBeNull();
+  });
+
+  it('measures the perpendicular distance without the GPS snap-to-route cap', () => {
+    // 0.002° de longitud en el ecuador ≈ 222,6m: debe seguir devolviendo
+    // la distancia aunque supere con creces el tope de 25m para encajar el GPS.
+    const distance = distanceToRoute([0.5, 0.002], straightRoute);
+    expect(distance).not.toBeNull();
+    expect(distance!).toBeCloseTo(222.64, 1);
+    expect(distance!).toBeGreaterThan(25);
   });
 });
 
