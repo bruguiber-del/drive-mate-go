@@ -2128,10 +2128,6 @@ const Index = () => {
   // de las dos pasaba sin mirar la consola. Un aviso solo la PRIMERA vez
   // que cambia a cada estado (no en cada repetición del mismo).
   //
-  // TEMPORAL: también avisa en 'ok'/'empty' (no solo 'error') mientras se
-  // diagnostica por qué no aparecen radares en el móvil sin acceso a la
-  // consola — quitar los dos toasts de abajo (dejando solo el de 'error')
-  // en cuanto se confirme la causa real.
   const lastOfficialRadarsStatusRef = useRef<string | null>(null);
   const handleOfficialRadarsStatusChange = useCallback(
     (status: OfficialRadarsStatus, count: number) => {
@@ -2144,10 +2140,6 @@ const Index = () => {
           description: 'Revisa tu conexión — los avisos de otros conductores seguirán funcionando.',
           duration: 4000,
         });
-      } else if (status === 'empty') {
-        toast({ title: '[Debug] Radares: consulta OK, 0 resultados en esta zona', duration: 4000 });
-      } else if (status === 'ok') {
-        toast({ title: `[Debug] Radares: ${count} encontrados en esta zona`, duration: 4000 });
       }
     },
     [toast],
