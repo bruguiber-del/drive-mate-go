@@ -5,7 +5,5 @@ project_id = "kjfxkyhwghtlawobbukq"
 [functions.fuel-prices-along-route]
 verify_jwt = false
 
-# Radares oficiales (OpenStreetMap) son datos públicos de seguridad vial —
-# igual que los precios de combustible, sin exigir sesión iniciada.
-[functions.fetch-official-radars]
-verify_jwt = false
+# refresh-official-radars solo la invoca el cron interno (service role),
+# nunca el móvil directamente — se queda con el verify_jwt por defecto.
