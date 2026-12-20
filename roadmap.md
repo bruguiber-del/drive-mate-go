@@ -4,4 +4,4 @@
 - [x] Limitar refresh-official-radars al servicio interno, redesplegarla y comprobar el acceso.
 - [x] Eliminar fetch-official-radars, ya retirada del código.
 - [x] Confirmar los permisos de lectura pública y la autenticación gestionada del cron.
-- [ ] Completar la primera carga de radares: bloqueada por respuestas 406/429 y tiempos de espera de Overpass. La ejecución autenticada terminó con HTTP 504 a los 150 segundos; se verificaron 0 filas. El cron gestionado sigue activo cada 6 horas.
+- [ ] Completar la primera carga de radares: los espejos oficiales responden 406/429 o cortan la consulta de toda España (504). La función se ha reescrito para pedir el país en cuadros de 2° en paralelo, con maps.mail.ru y overpass.openstreetmap.fr como espejos que sí responden, y redeployada. Pendiente de confirmar el número de filas guardadas.

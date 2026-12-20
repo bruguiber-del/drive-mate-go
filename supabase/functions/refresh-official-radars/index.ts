@@ -11,16 +11,35 @@
 // tabla, que es tan fiable como el resto de la app. Si Overpass falla
 // aquí, no pasa nada grave: se mantienen los radares de la última vez que
 // sí respondió, en vez de dejar a alguien sin avisos en plena carretera.
+//
+// Por qué por trozos: pedir de una vez toda España a un espejo público
+// falla casi siempre (el gateway corta la consulta a los pocos segundos,
+// 504). Dividido en cuadros de 2° cada uno, la misma consulta sí responde.
+// Y como algunos cuadros fallan sueltos, se piden en paralelo y se guarda
+// lo que haya llegado, en vez de perder todo el trabajo por uno solo.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 
+// Orden probado el 2026-12-20: maps.mail.ru y overpass.openstreetmap.fr
+// devuelven datos; los espejos "oficiales" (overpass-api.de, lz4, z)
+// contestan 406 o rechazan la conexión desde nuestras salidas, y kumi
+// devuelve páginas HTML de error. Se mantienen como último respaldo.
 const OVERPASS_MIRRORS = [
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass.openstreetmap.fr/api/interpreter",
   "https://overpass-api.de/api/interpreter",
-  "https://lz4.overpass-api.de/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter",
-  "https://overpass.openstreetmap.ru/api/interpreter",
 ];
+
+// Varios espejos rechazan peticiones anónimas sin cabecera de identificación.
+const USER_AGENT = "ViMatch-RadarSync/1.0 (https://vimatch.lovable.app)";
+
+// Supabase mata la función a los 150s de arrancar, así que hay que cerrar
+// antes de ese límite con margen para guardar lo recogido.
+const PER_MIRROR_TIMEOUT_MS = 15_000;
+const GLOBAL_DEADLINE_MS = 110_000;
+const CONCURRENCY = 5;
+const TILE_DEG = 2;
 
 // España peninsular + Baleares, y Canarias por separado (dos bboxes en
 // vez de uno solo que las cubra a ambas, para no pedir de más el océano
@@ -48,22 +67,31 @@ function json(body: unknown, status = 200) {
   });
 }
 
-// Supabase mata la función a los 150s de arrancar — con eso hay que
-// contar siempre, sobre todo ahora mismo que varios espejos públicos
-// están caídos y "fallan" solo después de agotar su propio timeout. Un
-// timeout largo (60s) multiplicado por reintentos y varios espejos podía
-// superar de sobra ese límite y la función moría sin llegar a guardar
-// nada (ni siquiera la primera región). Por eso aquí: timeout corto por
-// intento, sin reintentos del mismo espejo, y un plazo global que corta
-// en seco en cuanto se acerca al límite real de la plataforma.
-const PER_MIRROR_TIMEOUT_MS = 10_000;
-const GLOBAL_DEADLINE_MS = 120_000;
+// Cuadros de TILE_DEG grados que cubren cada región. Se solapan un poco
+// en los bordes para no perder un radar que caiga justo en la linde; el
+// id de OpenStreetMap evita que se guarden dos veces.
+function buildTiles(): string[] {
+  const tiles: string[] = [];
+  for (const r of REGIONS) {
+    for (let south = r.south; south < r.north; south += TILE_DEG) {
+      const north = Math.min(south + TILE_DEG, r.north);
+      for (let west = r.west; west < r.east; west += TILE_DEG) {
+        const east = Math.min(west + TILE_DEG, r.east);
+        tiles.push(`${south},${west},${north},${east}`);
+      }
+    }
+  }
+  return tiles;
+}
 
-async function fetchFromMirror(url: string, bbox: string): Promise<OverpassResponse> {
+async function fetchFromMirror(url: string, bbox: string): Promise<OverpassNode[]> {
   const body = `data=${encodeURIComponent(`[out:json][timeout:25];node["highway"="speed_camera"](${bbox});out body;`)}`;
   const response = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "User-Agent": USER_AGENT,
+    },
     body,
     signal: AbortSignal.timeout(PER_MIRROR_TIMEOUT_MS),
   });
@@ -71,23 +99,39 @@ async function fetchFromMirror(url: string, bbox: string): Promise<OverpassRespo
   const text = await response.text();
   const data = JSON.parse(text) as OverpassResponse;
   if (!Array.isArray(data?.elements)) throw new Error("respuesta sin 'elements' (posible error del espejo)");
-  return data;
+  return data.elements;
 }
 
-async function fetchRegion(bbox: string, deadlineAt: number): Promise<OverpassNode[] | null> {
+// Un cuadro: primer espejo que responda vale. Devuelve null si ninguno
+// pudo con él, para no borrar los radares que ya había en la tabla.
+async function fetchTile(bbox: string, deadlineAt: number): Promise<OverpassNode[] | null> {
   for (const url of OVERPASS_MIRRORS) {
     if (Date.now() > deadlineAt) {
       console.warn("[radares] plazo global agotado, se deja de intentar");
       return null;
     }
     try {
-      const data = await fetchFromMirror(url, bbox);
-      return data.elements ?? [];
+      return await fetchFromMirror(url, bbox);
     } catch (e) {
-      console.warn(`[radares] ${url} falló:`, e instanceof Error ? e.message : e);
+      console.warn(`[radares] ${url} ${bbox} falló:`, e instanceof Error ? e.message : e);
     }
   }
   return null;
+}
+
+// Ejecuta las tareas con un máximo de `concurrency` en vuelo a la vez.
+async function runPool<T>(tasks: (() => Promise<T>)[], concurrency: number): Promise<T[]> {
+  const results: T[] = new Array(tasks.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, async () => {
+    for (;;) {
+      const i = next++;
+      if (i >= tasks.length) return;
+      results[i] = await tasks[i]();
+    }
+  });
+  await Promise.all(workers);
+  return results;
 }
 
 Deno.serve(async (req) => {
@@ -99,30 +143,41 @@ Deno.serve(async (req) => {
   const admin = createClient(supabaseUrl, serviceRoleKey);
   const deadlineAt = Date.now() + GLOBAL_DEADLINE_MS;
 
-  let totalFound = 0;
-  let regionsFailed = 0;
+  const tiles = buildTiles();
+  const results = await runPool(
+    tiles.map((bbox) => () => fetchTile(bbox, deadlineAt)),
+    CONCURRENCY,
+  );
 
-  for (const r of REGIONS) {
-    const bbox = `${r.south},${r.west},${r.north},${r.east}`;
-    const nodes = await fetchRegion(bbox, deadlineAt);
+  // Un mismo radar puede salir en dos cuadros solapados: se queda con uno.
+  const byId = new Map<string, OverpassNode>();
+  let tilesFailed = 0;
+  for (const nodes of results) {
     if (nodes === null) {
-      regionsFailed++;
+      tilesFailed++;
       continue;
     }
-    const rows = nodes.map((n) => ({
-      id: `osm-${n.id}`,
-      lat: n.lat,
-      lng: n.lon,
-      maxspeed_kmh: n.tags?.maxspeed ? Number(n.tags.maxspeed) || null : null,
-      updated_at: new Date().toISOString(),
-    }));
-    totalFound += rows.length;
-    for (let i = 0; i < rows.length; i += 500) {
-      const chunk = rows.slice(i, i + 500);
-      const { error } = await admin.from("official_radars").upsert(chunk, { onConflict: "id" });
-      if (error) console.error("[radares] error guardando lote:", error.message);
-    }
+    for (const n of nodes) byId.set(`osm-${n.id}`, n);
   }
 
-  return json({ totalFound, regionsFailed, regionsTotal: REGIONS.length });
+  const rows = [...byId.values()].map((n) => ({
+    id: `osm-${n.id}`,
+    lat: n.lat,
+    lng: n.lon,
+    maxspeed_kmh: n.tags?.maxspeed ? Number(n.tags.maxspeed) || null : null,
+    updated_at: new Date().toISOString(),
+  }));
+
+  for (let i = 0; i < rows.length; i += 500) {
+    const chunk = rows.slice(i, i + 500);
+    const { error } = await admin.from("official_radars").upsert(chunk, { onConflict: "id" });
+    if (error) console.error("[radares] error guardando lote:", error.message);
+  }
+
+  return json({
+    totalFound: rows.length,
+    tilesTotal: tiles.length,
+    tilesFailed,
+    regionsTotal: REGIONS.length,
+  });
 });
