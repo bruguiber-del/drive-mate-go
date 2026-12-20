@@ -61,6 +61,7 @@ import ActiveTripView from "@/components/ActiveTripView";
 import StopConfirmButtons from "@/components/StopConfirmButtons";
 import RatingModal from "@/components/RatingModal";
 import VehicleManager from "@/components/VehicleManager";
+import OnboardingTour from "@/components/OnboardingTour";
 
 // ── Hooks ─────────────────────────────────────────────────────────────────────
 import { useDriverTracking } from "@/hooks/useDriverTracking";
@@ -2738,6 +2739,8 @@ const Index = () => {
           });
         }}
       />
+
+      <OnboardingTour enabled={isAuthenticated} />
 
       <VehicleManager
         isOpen={showVehicleManager}
