@@ -43,13 +43,18 @@ export const ROAD_ALERT_CONFIRM_EXTEND_S: Record<RoadAlertKind, number> = {
 };
 
 /** Por debajo de esto no merece la pena avisar en voz/pantalla de un aviso
- *  próximo — más lejos, se enseña en el mapa pero sin interrumpir. */
-export const ROAD_ALERT_WARN_DISTANCE_M = 600;
-
-/** Radio (m) del "campo de fuerza" rojo que se dibuja alrededor de un
- *  radar puntual — a petición del usuario, para que se note de lejos en
- *  el mapa, no solo al acercarse lo bastante para el aviso de voz. */
-export const RADAR_FORCE_FIELD_RADIUS_M = 800;
+ *  próximo — más lejos, se enseña en el mapa pero sin interrumpir. Un radar
+ *  (puntual o de tramo) avisa con más antelación que el resto: a esa
+ *  distancia ya no da tiempo a frenar con calma si el aviso llega tarde. */
+export const ROAD_ALERT_WARN_DISTANCE_M: Record<RoadAlertKind, number> = {
+  radar: 2000,
+  radar_tramo: 2000,
+  policia: 600,
+  accidente: 600,
+  obstaculo: 600,
+  obra: 600,
+  atasco: 600,
+};
 
 /** Rango razonable (km) para la duración de un radar de tramo al
  *  reportarlo — evita que alguien meta un número absurdo por error. */

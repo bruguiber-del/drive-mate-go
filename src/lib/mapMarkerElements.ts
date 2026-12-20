@@ -124,13 +124,33 @@ export const buildUserMarkerEl = (showRoute: boolean, heading: number, compassRo
   return el;
 };
 
-// Aviso de carretera (radar, policía, accidente...) — un solo icono
-// genérico (triángulo de aviso) para todos los tipos; el texto del label
-// ya distingue de cuál se trata, sin tener que dibujar un SVG por tipo.
+// Aviso de carretera (policía, accidente...) — un solo icono genérico
+// (triángulo de aviso) para estos tipos; el texto del label ya distingue
+// de cuál se trata, sin tener que dibujar un SVG por tipo. Los radares
+// llevan icono y color propios (ver más abajo) para que se noten de un
+// vistazo, sin tener que leer la etiqueta.
 const ROAD_ALERT_COLOR = 'hsl(38, 92%, 50%)';
 const WARNING_ICON_PATH = '<path d="M12 2L1 21h22L12 2zm0 15h-2v-2h2v2zm0-4h-2V9h2v4z"/>';
 
 export const buildRoadAlertMarkerEl = (label: string) => buildMarkerEl(ROAD_ALERT_COLOR, WARNING_ICON_PATH, label);
+
+// Cámara de radar — cuerpo + objetivo, reconocible como "radar" sin tener
+// que leer la etiqueta (antes se usaba el mismo triángulo genérico que
+// policía/obras/atasco para todo).
+const RADAR_CAMERA_ICON_PATH =
+  '<path d="M4 8a2 2 0 012-2h2.5l1-1.5h5l1 1.5H18a2 2 0 012 2v9a2 2 0 01-2 2H6a2 2 0 01-2-2V8z"/>' +
+  '<circle cx="12" cy="13" r="3.2" fill="hsl(38,92%,50%)"/>';
+
+// Radar puntual (fijo) — rojo, el color que más se asocia a "cámara de
+// velocidad" y que lo distingue de un radar de tramo a simple vista.
+const RADAR_POINT_COLOR = 'hsl(355, 78%, 52%)';
+// Radar de tramo (control de velocidad media en un recorrido) — morado,
+// para no confundirlo con el radar puntual aunque el mapa esté en modo
+// nocturno; el km de recorrido ya viene en la propia etiqueta.
+const RADAR_TRAMO_COLOR = 'hsl(265, 65%, 58%)';
+
+export const buildRadarMarkerEl = (isTramo: boolean, label: string) =>
+  buildMarkerEl(isTramo ? RADAR_TRAMO_COLOR : RADAR_POINT_COLOR, RADAR_CAMERA_ICON_PATH, label);
 
 // Mismo azul que el botón "Viaje en grupo" (--accent) — para que el coche
 // de un compañero de grupo se note de un vistazo que no es ni tu propio
