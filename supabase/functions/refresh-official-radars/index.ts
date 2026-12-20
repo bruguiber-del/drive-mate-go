@@ -13,6 +13,7 @@
 // sí respondió, en vez de dejar a alguien sin avisos en plena carretera.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 
 const OVERPASS_MIRRORS = [
   "https://overpass-api.de/api/interpreter",
@@ -79,7 +80,10 @@ async function fetchRegion(bbox: string): Promise<OverpassNode[] | null> {
   return null;
 }
 
-Deno.serve(async (_req) => {
+Deno.serve(async (req) => {
+  const authError = authenticateCronRequest(req);
+  if (authError) return authError;
+
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
   const admin = createClient(supabaseUrl, serviceRoleKey);

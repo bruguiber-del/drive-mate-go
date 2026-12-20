@@ -167,6 +167,31 @@ export type Database = {
           },
         ]
       }
+      official_radars: {
+        Row: {
+          id: string
+          lat: number
+          lng: number
+          maxspeed_kmh: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id: string
+          lat: number
+          lng: number
+          maxspeed_kmh?: number | null
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          lat?: number
+          lng?: number
+          maxspeed_kmh?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           accepts_detour_passengers: boolean

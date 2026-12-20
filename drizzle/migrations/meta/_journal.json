@@ -260,6 +260,27 @@
       "when": 1796721768284,
       "tag": "0036_add_trip_stops_and_detour_matching",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797796159785,
+      "tag": "0037_apply_official_radars_table",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797796166919,
+      "tag": "0038_grant_official_radars_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797796176351,
+      "tag": "0039_apply_official_radars_refresh_cron",
+      "breakpoints": true
     }
   ]
 }
