@@ -140,13 +140,11 @@ const Index = () => {
   );
   const handleCycleMapStyle = useCallback(() => {
     const order: MapStyleId[] = ['standard', 'light', 'satellite', 'terrain'];
-    setMapStyleId((prev) => {
-      const next = order[(order.indexOf(prev) + 1) % order.length];
-      localStorage.setItem('vimatch_map_style', next);
-      toast({ title: `Mapa: ${MAP_STYLE_LABELS[next]}`, duration: 1500 });
-      return next;
-    });
-  }, [toast]);
+    const next = order[(order.indexOf(mapStyleId) + 1) % order.length];
+    localStorage.setItem('vimatch_map_style', next);
+    setMapStyleId(next);
+    toast({ title: `Mapa: ${MAP_STYLE_LABELS[next]}`, duration: 1500 });
+  }, [mapStyleId, toast]);
   const [showGroupSheet, setShowGroupSheet] = useState(false);
   const [groupId, setGroupId] = useState<string | null>(null);
   const [groupCode, setGroupCode] = useState<string | null>(null);
