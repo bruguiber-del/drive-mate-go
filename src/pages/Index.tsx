@@ -150,13 +150,15 @@ const Index = () => {
   );
   const handleCycleMapStyle = useCallback(() => {
     const order: MapStyleId[] = ['standard', 'light', 'satellite', 'terrain'];
-    setMapStyleId((prev) => {
-      const next = order[(order.indexOf(prev) + 1) % order.length];
-      localStorage.setItem('vimatch_map_style', next);
-      toast({ title: `Mapa: ${MAP_STYLE_LABELS[next]}`, duration: 1500 });
-      return next;
-    });
-  }, [toast]);
+    setMapStyleId((prev) => order[(order.indexOf(prev) + 1) % order.length]);
+  }, []);
+  const previousMapStyleIdRef = useRef(mapStyleId);
+  useEffect(() => {
+    if (previousMapStyleIdRef.current === mapStyleId) return;
+    previousMapStyleIdRef.current = mapStyleId;
+    localStorage.setItem('vimatch_map_style', mapStyleId);
+    toast({ title: `Mapa: ${MAP_STYLE_LABELS[mapStyleId]}`, duration: 1500 });
+  }, [mapStyleId, toast]);
   // Por defecto solo se ven en el mapa los radares cercanos o en la ruta
   // seleccionada — activar "todos" se pide explícitamente cada vez (no se
   // recuerda saltado), porque es justo la explicación de qué cambia la
