@@ -19,7 +19,23 @@
 // lo que haya llegado, en vez de perder todo el trabajo por uno solo.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { timingSafeEqual, createHash } from "node:crypto";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
+
+// authenticateCronRequest (generado por Lovable) solo acepta su propio
+// secreto gestionado — si algún día se deja de usar Lovable, este cron se
+// queda sin nadie que lo dispare. Para no depender de un único disparador,
+// también se acepta aquí la propia service role key de Supabase (la que ya
+// usa el resto de crons de esta app vía pg_cron, ver la migración que
+// programa esta función) como alternativa válida.
+function authenticatedByServiceRole(req: Request): boolean {
+  const match = /^Bearer ([^\s,]+)$/.exec(req.headers.get("authorization") ?? "");
+  const token = match?.[1];
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!token || !serviceRoleKey) return false;
+  const digest = (value: string) => createHash("sha256").update(value, "utf8").digest();
+  return timingSafeEqual(digest(token), digest(serviceRoleKey));
+}
 
 // Orden probado el 2026-12-20: maps.mail.ru y overpass.openstreetmap.fr
 // devuelven datos; los espejos "oficiales" (overpass-api.de, lz4, z)
@@ -136,7 +152,7 @@ async function runPool<T>(tasks: (() => Promise<T>)[], concurrency: number): Pro
 
 Deno.serve(async (req) => {
   const authError = authenticateCronRequest(req);
-  if (authError) return authError;
+  if (authError && !authenticatedByServiceRole(req)) return authError;
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
