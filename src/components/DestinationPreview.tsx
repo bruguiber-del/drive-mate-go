@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { X, Navigation, Share2 } from 'lucide-react';
@@ -85,14 +86,27 @@ const DestinationPreview = ({ place, onClose, onGo }: DestinationPreviewProps) =
 
   if (!place) return null;
 
-  return (
+  // Portal a <body>: la app vive dentro de un marco con transform (ver
+  // Index.tsx) que ataría este position:fixed a ese marco en vez de a la
+  // pantalla real — mismo arreglo que en MapLocationPicker.tsx.
+  return createPortal(
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       className="fixed inset-0 z-[70] bg-background"
     >
-      <div ref={mapContainer} className="absolute inset-0" />
+      {/* style en línea necesario: mapbox-gl.css le mete su propia clase
+          "mapboxgl-map" (position:relative) a este div en cuanto se crea
+          el mapa, y con la misma especificidad que "absolute" gana quien
+          cargue después en el CSS — sin esto, el div medía 0 de alto
+          (confirmado en MapLocationPicker, mismo patrón) y nunca se veía
+          ninguna tesela. */}
+      <div
+        ref={mapContainer}
+        className="absolute inset-0"
+        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
+      />
 
       <div
         className="absolute left-0 right-0 flex items-center px-3"
@@ -118,7 +132,8 @@ const DestinationPreview = ({ place, onClose, onGo }: DestinationPreviewProps) =
           </Button>
         </div>
       </div>
-    </motion.div>
+    </motion.div>,
+    document.body,
   );
 };
 

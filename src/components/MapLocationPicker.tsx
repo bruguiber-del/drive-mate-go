@@ -55,41 +55,7 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
     });
     map.current.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
 
-    // DEBUG TEMPORAL — el ResizeObserver no arregló nada, así que el alto 0
-    // no era un instante inicial: parece permanente. Volcamos toda la
-    // cadena de contenedores (de mapContainer hacia arriba hasta <body>)
-    // para ver en qué nivel exacto se pierde la altura.
-    setTimeout(() => {
-      const lines: string[] = [];
-      lines.push('innerHeight: ' + window.innerHeight);
-      let el: HTMLElement | null = mapContainer.current;
-      let i = 0;
-      while (el && i < 8) {
-        const r = el.getBoundingClientRect();
-        const cs = getComputedStyle(el);
-        lines.push(
-          `[${i}] <${el.tagName.toLowerCase()} class="${el.className.toString().slice(0, 40)}"> ` +
-          `rect(h=${r.height},w=${r.width}) pos=${cs.position} h=${cs.height} top=${cs.top} bottom=${cs.bottom}`
-        );
-        el = el.parentElement;
-        i += 1;
-      }
-      window.alert(lines.join('\n'));
-    }, 800);
-
-    // Justo al abrir (portal recién montado a pantalla completa), el
-    // contenedor puede medir alto 0 durante un instante — confirmado en
-    // dispositivo con getBoundingClientRect() dando height:0 pese a un
-    // ancho correcto. Un único resize() en el siguiente frame se queda
-    // con ESE 0 grabado para siempre: sin otro resize posterior, Mapbox
-    // no vuelve a medir por su cuenta. Con ResizeObserver se le avisa
-    // cada vez que el contenedor cambia de tamaño de verdad, así que en
-    // cuanto el alto se asienta al real, el mapa se redibuja ya bien.
-    const resizeObserver = new ResizeObserver(() => map.current?.resize());
-    resizeObserver.observe(mapContainer.current);
-
     return () => {
-      resizeObserver.disconnect();
       map.current?.remove();
       map.current = null;
     };
@@ -129,7 +95,21 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
       exit={{ opacity: 0 }}
       className="fixed inset-0 z-[70] bg-background"
     >
-      <div ref={mapContainer} className="absolute inset-0" />
+      {/* El style en línea es necesario, no decorativo: mapbox-gl.css le
+          añade a este div su propia clase "mapboxgl-map" en cuanto se crea
+          el mapa, con position:relative — con la misma especificidad que
+          la clase "absolute" de Tailwind, gana quien cargue después en el
+          CSS final, y aquí ganaba Mapbox. Con position:relative (en vez de
+          absolute) y sin contenido propio, el div medía 0 de alto SIEMPRE
+          (inset-0 no "estira" nada si no es absolute/fixed/sticky) — por
+          eso nunca se veía ninguna tesela, confirmado en dispositivo real.
+          El style en línea gana siempre a cualquier clase, así que fuerza
+          absolute pase lo que pase (mismo arreglo que ya tiene MapView). */}
+      <div
+        ref={mapContainer}
+        className="absolute inset-0"
+        style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}
+      />
 
       {/* Chinche fijo en el centro — el mapa se mueve debajo, el punto que
           cuenta es siempre el centro exacto de la pantalla. */}
