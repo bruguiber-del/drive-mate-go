@@ -240,7 +240,7 @@ var calculate_trip_price_default = defineTool3({
 });
 
 // src/lib/mcp/index.ts
-var projectRef = "kjfxkyhwghtlawobbukq";
+var projectRef = "bazumfnsnncanqhkaibk";
 var mcp_default = defineMcp({
   name: "vimatch",
   title: "VIMATCH",
