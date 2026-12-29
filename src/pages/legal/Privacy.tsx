@@ -39,7 +39,7 @@ const Privacy = () => (
         <h2 className={SECTION_TITLE}>Con quién se comparte</h2>
         <ul className="list-disc list-inside space-y-1">
           <li><strong>Stripe</strong> — procesa los pagos; nunca vemos ni guardamos tu tarjeta.</li>
-          <li><strong>Supabase / Lovable Cloud</strong> — aloja la base de datos de la aplicación.</li>
+          <li><strong>Supabase</strong> — aloja la base de datos de la aplicación.</li>
           <li><strong>Google</strong> — solo si eliges iniciar sesión con tu cuenta de Google.</li>
           <li><strong>Mapbox</strong> — calcula rutas y mapas; recibe coordenadas de origen/destino, no tu identidad.</li>
         </ul>

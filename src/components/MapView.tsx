@@ -7,8 +7,9 @@ import {
   ROAD_ALERT_LABEL,
   RADAR_TRUST_CONFIRMATIONS,
   ROAD_ALERT_WARN_DISTANCE_M,
-  RADAR_NEARBY_RADIUS_M,
+  RADAR_NEARBY_RADIUS_POBLADO_M,
   RADAR_ON_ROUTE_RADIUS_M,
+  HIGHWAY_MIN_LIMIT_KMH,
 } from '@/lib/roadAlerts';
 import { useDeviceHeading } from '@/hooks/useDeviceHeading';
 import { useOfficialRadars, type OfficialRadarsStatus, type MapBoundsLike } from '@/hooks/useOfficialRadars';
@@ -49,7 +50,6 @@ import {
   buildRoadAlertMarkerEl,
   buildRadarMarkerEl,
   RADAR_POINT_COLOR,
-  RADAR_TRAMO_COLOR,
   buildGroupPeerCarMarkerEl,
   buildGroupPeerStopMarkerEl,
 } from '@/lib/mapMarkerElements';
@@ -184,7 +184,6 @@ const SRC_ROUTE = 'vm-route';
 const LYR_ROUTE = 'vm-route-line';
 const LYR_ROUTE_TRAFFIC = 'vm-route-traffic';
 const LYR_ROUTE_BEFORE_STOP = 'vm-route-before-stop';
-const LYR_ROUTE_RADAR_WARN = 'vm-route-radar-warn';
 const LYR_ROUTE_RADAR_TRAMO_WARN = 'vm-route-radar-tramo-warn';
 const SRC_PREVIEW = 'vm-preview';
 const LYR_PREVIEW = 'vm-preview-line';
@@ -333,6 +332,12 @@ const MapView = ({
   // necesita CADA fix, incluso los que el filtro de ruido descarta para la
   // posición en el mapa.
   const lastSpeedSampleRef = useRef<{ coords: [number, number]; t: number; kmh: number } | null>(null);
+  // Límite de velocidad de la vía en la que estás ahora mismo (el mismo que
+  // se calcula para el velocímetro) — en ref porque solo lo lee el filtro de
+  // qué radares dibujar, que no necesita re-render por sí solo con cada fix
+  // de GPS. Es un dato real de la vía (de Mapbox), no de lo rápido que vayas
+  // tú, así que sirve para distinguir poblado de autovía/autopista.
+  const currentRoadLimitKmhRef = useRef<number | null>(null);
   // Último estado de GPS reportado — en un ref (no state) solo para que el
   // reintento de abajo pueda leerlo sin provocar un re-render de más.
   const gpsStatusRef = useRef<GpsStatus>('searching');
@@ -828,6 +833,7 @@ const MapView = ({
           const segment = nearestRouteSegmentIndex(coords, liveRoute.coordinates);
           if (segment != null) limitKmh = liveRoute.maxspeedKmh[segment] ?? null;
         }
+        currentRoadLimitKmhRef.current = limitKmh;
         onSpeedChange?.({ kmh: Math.round(kmh), limitKmh });
 
         // Filter GPS jitter: ignore micro-movements so the whole app doesn't
@@ -1020,7 +1026,6 @@ const MapView = ({
 
     const removeRouteLayers = () => {
       if (m.getLayer(LYR_ROUTE_RADAR_TRAMO_WARN)) m.removeLayer(LYR_ROUTE_RADAR_TRAMO_WARN);
-      if (m.getLayer(LYR_ROUTE_RADAR_WARN)) m.removeLayer(LYR_ROUTE_RADAR_WARN);
       if (m.getLayer(LYR_ROUTE_BEFORE_STOP)) m.removeLayer(LYR_ROUTE_BEFORE_STOP);
       if (m.getLayer(LYR_ROUTE)) m.removeLayer(LYR_ROUTE);
       if (m.getLayer(LYR_ROUTE_TRAFFIC)) m.removeLayer(LYR_ROUTE_TRAFFIC);
@@ -1053,20 +1058,18 @@ const MapView = ({
     // Morado hasta la parada añadida desde el buscador, azul después.
     const splitIndex = purpleUntilStop ? nearestCoordIndex(visibleCoordinates, purpleUntilStop) : null;
 
-    // Tramos de la ruta a pintar del color de un radar en vez de azul: los
-    // últimos ROAD_ALERT_WARN_DISTANCE_M (2km) antes de uno puntual —así
-    // avisa con tiempo en la propia carretera, no con un círculo fijo
-    // alrededor de cualquier radar esté o no en tu camino—, o el tramo
-    // entero (de principio a fin) de uno de tramo. Un radar que no está en
-    // esta ruta (distanceAlongRoute null) no pinta nada.
+    // Tramos de la ruta a pintar de rojo en vez de azul: SOLO el recorrido
+    // completo (de principio a fin) de un radar de tramo — un radar fijo es
+    // un punto, no un tramo, así que no colorea la ruta (se avisa igual por
+    // voz/pantalla y con su propio marcador, solo no se pinta la carretera).
+    // Un radar que no está en esta ruta (distanceAlongRoute null) no pinta
+    // nada.
     const warnRanges: RouteWarnRange[] = [];
     for (const alert of visibleRoadAlerts) {
-      if (alert.kind !== 'radar' && alert.kind !== 'radar_tramo') continue;
+      if (alert.kind !== 'radar_tramo') continue;
       const alongRoute = distanceAlongRoute([alert.lat, alert.lng], visibleCoordinates);
       if (alongRoute == null) continue;
-      const [startM, endM] = alert.kind === 'radar_tramo'
-        ? [alongRoute, alongRoute + (alert.lengthKm ?? 0) * 1000]
-        : [alongRoute - ROAD_ALERT_WARN_DISTANCE_M.radar, alongRoute];
+      const [startM, endM] = [alongRoute, alongRoute + (alert.lengthKm ?? 0) * 1000];
       const idxRange = routeIndexRangeForDistance(visibleCoordinates, startM, endM);
       if (idxRange) warnRanges.push({ range: idxRange, kind: alert.kind });
     }
@@ -1117,21 +1120,10 @@ const MapView = ({
             'line-opacity': 0.95,
           },
         });
-        // Encima de todo: los tramos de aviso de radar, en su mismo color
-        // (rojo puntual / morado de tramo) — así se nota en la propia
-        // carretera, no solo en un marcador o un toast.
-        m.addLayer({
-          id: LYR_ROUTE_RADAR_WARN,
-          type: 'line',
-          source: SRC_ROUTE,
-          filter: ['==', ['get', 'warn'], 'radar'],
-          layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: {
-            'line-color': RADAR_POINT_COLOR,
-            'line-width': 6,
-            'line-opacity': 0.95,
-          },
-        });
+        // Encima de todo: el recorrido de un radar de tramo, en rojo — así
+        // se nota en la propia carretera, no solo en un marcador o un
+        // toast. Un radar fijo no pinta nada aquí (es un punto, no un
+        // tramo); sigue teniendo su propio marcador y aviso de voz/pantalla.
         m.addLayer({
           id: LYR_ROUTE_RADAR_TRAMO_WARN,
           type: 'line',
@@ -1139,7 +1131,7 @@ const MapView = ({
           filter: ['==', ['get', 'warn'], 'radar_tramo'],
           layout: { 'line-join': 'round', 'line-cap': 'round' },
           paint: {
-            'line-color': RADAR_TRAMO_COLOR,
+            'line-color': RADAR_POINT_COLOR,
             'line-width': 6,
             'line-opacity': 0.95,
           },
@@ -1242,11 +1234,21 @@ const MapView = ({
     // aviso (policía, obras...) se siguen enseñando siempre, y los avisos
     // de voz/pantalla (fuera de este efecto) usan la lista completa sin
     // filtrar, así que avisan igual aunque el marcador no se vea.
+    // Poblado/ciudad: solo los de verdad cerca (500m) — autovía/autopista:
+    // mismo radio que el propio aviso (2km), para que el marcador aparezca
+    // justo cuando empieza a avisarse, ni antes ni después. El tipo de vía
+    // se saca del límite real de la vía (dato de Mapbox, ver
+    // currentRoadLimitKmhRef), no de lo rápido que vayas tú.
+    const nearbyRadiusM =
+      currentRoadLimitKmhRef.current != null && currentRoadLimitKmhRef.current >= HIGHWAY_MIN_LIMIT_KMH
+        ? ROAD_ALERT_WARN_DISTANCE_M.radar
+        : RADAR_NEARBY_RADIUS_POBLADO_M;
+
     const radarsToRender = showAllRadars
       ? visibleRoadAlerts
       : visibleRoadAlerts.filter((alert) => {
           if (alert.kind !== 'radar' && alert.kind !== 'radar_tramo') return true;
-          if (markerLocation && approxMetersBetween(markerLocation, [alert.lat, alert.lng]) <= RADAR_NEARBY_RADIUS_M) {
+          if (markerLocation && approxMetersBetween(markerLocation, [alert.lat, alert.lng]) <= nearbyRadiusM) {
             return true;
           }
           if (showRoute && route && route.coordinates.length >= 2) {

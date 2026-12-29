@@ -61,8 +61,21 @@ export const ROAD_ALERT_WARN_DISTANCE_M: Record<RoadAlertKind, number> = {
  *  de la zona visible, que puede ser mucho más grande que por donde vas a
  *  pasar de verdad. Esto NO afecta a los avisos de voz/pantalla (esos
  *  saltan igual estés donde estés) ni al coloreado de la ruta — solo a
- *  qué radares se dibujan como marcador en el mapa. */
-export const RADAR_NEARBY_RADIUS_M = 5000;
+ *  qué radares se dibujan como marcador en el mapa.
+ *
+ *  El radio cambia según el tipo de vía (ver HIGHWAY_MIN_LIMIT_KMH): en
+ *  poblado, con calles cortas y radares frecuentes, 500m de más sería
+ *  saturar el mapa de marcadores sin necesidad — en autovía/autopista se
+ *  va mucho más rápido, así que interesa verlo exactamente desde donde ya
+ *  salta el aviso (mismo radio que ROAD_ALERT_WARN_DISTANCE_M.radar), no
+ *  antes ni después. */
+export const RADAR_NEARBY_RADIUS_POBLADO_M = 500;
+
+/** Por debajo de este límite de velocidad (el de la vía, no el que lleves
+ *  tú — viene de la propia ruta de Mapbox) se considera poblado/ciudad;
+ *  a partir de aquí, autovía/autopista. 90 km/h dentro de España separa
+ *  bien una vía rápida de una convencional o urbana. */
+export const HIGHWAY_MIN_LIMIT_KMH = 90;
 
 /** Más margen que el que usa el coloreado de ruta (pensado para saber EN
  *  QUÉ PUNTO exacto de la ruta estás) — aquí solo hace falta saber si un
