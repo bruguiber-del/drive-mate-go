@@ -266,7 +266,21 @@ const SavedPlacesSheet = ({ isOpen, onClose, currentLocation, places, initialKin
   // completa de verdad.
   return (
     <Drawer open={isOpen} onOpenChange={(open) => !open && onClose()} shouldScaleBackground={false}>
-      <DrawerContent className="max-h-[85vh] bg-background border-border">
+      <DrawerContent
+        className="max-h-[85vh] bg-background border-border"
+        // MapLocationPicker se abre con un portal a <body> (fuera del DOM
+        // de este Drawer, para que ocupe la pantalla real entera — ver su
+        // propio comentario). Sin esto, Radix ve cualquier toque ahí
+        // dentro (p. ej. "Confirmar este sitio") como un toque FUERA del
+        // panel y lo cierra solo — bug reportado: al confirmar el sitio,
+        // en vez de volver al formulario, se veía el mapa principal de
+        // debajo porque este Drawer se había cerrado.
+        onPointerDownOutside={(e) => {
+          if ((e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
+            e.preventDefault();
+          }
+        }}
+      >
         <div className="overflow-y-auto px-4 pb-6">
           <DrawerHeader className="px-0 pt-2 pb-3">
             <DrawerTitle className="text-lg font-bold text-foreground">Lugares guardados</DrawerTitle>

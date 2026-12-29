@@ -168,6 +168,7 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
   // le afecta, y siempre ocupa la pantalla real entera por encima de todo.
   return createPortal(
     <motion.div
+      data-fullscreen-map-overlay="true"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}

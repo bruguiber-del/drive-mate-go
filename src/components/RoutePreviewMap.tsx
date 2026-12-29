@@ -128,7 +128,7 @@ const RoutePreviewMap = ({ isOpen, onClose, origin, stops, destination }: RouteP
   // Portal a <body>: se abre desde RecurringTripsSheet, un Drawer — ver el
   // mismo comentario y arreglo en MapLocationPicker.tsx.
   return createPortal(
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] bg-background">
+    <motion.div data-fullscreen-map-overlay="true" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] bg-background">
       {/* style en línea necesario: mapbox-gl.css le mete su propia clase
           "mapboxgl-map" (position:relative) a este div en cuanto se crea
           el mapa, y con la misma especificidad que "absolute" gana quien

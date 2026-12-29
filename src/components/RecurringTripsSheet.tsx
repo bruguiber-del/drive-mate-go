@@ -259,7 +259,19 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
           arriba, en vez de un sheet que se encoge a su contenido y deja
           medio mapa visible por encima (como pasaba con los resultados de
           búsqueda, que son cortos). */}
-      <DrawerContent className="h-[92vh] bg-background border-border">
+      <DrawerContent
+        className="h-[92vh] bg-background border-border"
+        // RoutePreviewMap se abre con un portal a <body>, fuera del DOM de
+        // este Drawer — sin esto, Radix ve un toque ahí dentro como FUERA
+        // del panel y lo cierra solo, soltando el Drawer y dejando ver el
+        // mapa principal de debajo. Ver el mismo arreglo en
+        // SavedPlacesSheet.tsx.
+        onPointerDownOutside={(e) => {
+          if ((e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
+            e.preventDefault();
+          }
+        }}
+      >
         <div className="overflow-y-auto px-4 pb-6">
           <DrawerHeader className="px-0 pt-2 pb-3">
             {role !== null && (
