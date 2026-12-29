@@ -55,6 +55,28 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
     });
     map.current.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
 
+    // DEBUG TEMPORAL — el ResizeObserver no arregló nada, así que el alto 0
+    // no era un instante inicial: parece permanente. Volcamos toda la
+    // cadena de contenedores (de mapContainer hacia arriba hasta <body>)
+    // para ver en qué nivel exacto se pierde la altura.
+    setTimeout(() => {
+      const lines: string[] = [];
+      lines.push('innerHeight: ' + window.innerHeight);
+      let el: HTMLElement | null = mapContainer.current;
+      let i = 0;
+      while (el && i < 8) {
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        lines.push(
+          `[${i}] <${el.tagName.toLowerCase()} class="${el.className.toString().slice(0, 40)}"> ` +
+          `rect(h=${r.height},w=${r.width}) pos=${cs.position} h=${cs.height} top=${cs.top} bottom=${cs.bottom}`
+        );
+        el = el.parentElement;
+        i += 1;
+      }
+      window.alert(lines.join('\n'));
+    }, 800);
+
     // Justo al abrir (portal recién montado a pantalla completa), el
     // contenedor puede medir alto 0 durante un instante — confirmado en
     // dispositivo con getBoundingClientRect() dando height:0 pese a un
