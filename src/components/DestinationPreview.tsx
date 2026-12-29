@@ -91,7 +91,12 @@ const DestinationPreview = ({ place, onClose, onGo }: DestinationPreviewProps) =
   return createPortal(
     <div
       data-fullscreen-map-overlay="true"
-      className="fixed inset-0 z-[70] bg-background animate-in fade-in duration-150"
+      // pointer-events-auto por si acaso: ver el mismo arreglo en
+      // MapLocationPicker.tsx/RoutePreviewMap.tsx (Radix puede poner
+      // pointer-events:none en <body> entero mientras hay algún Drawer/
+      // Dialog modal abierto en la app, y este div lo heredaría al vivir
+      // fuera de ese árbol).
+      className="pointer-events-auto fixed inset-0 z-[70] bg-background animate-in fade-in duration-150"
     >
       {/* style en línea necesario: mapbox-gl.css le mete su propia clase
           "mapboxgl-map" (position:relative) a este div en cuanto se crea

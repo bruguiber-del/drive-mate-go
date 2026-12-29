@@ -209,7 +209,18 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
       // síntoma visto en dispositivo (el mapa no respondía al arrastre
       // hasta forzar un recálculo cambiando de estilo). Con un div
       // normal no hay ningún transform de por medio que vigilar.
-      className="fixed inset-0 z-[70] bg-background animate-in fade-in duration-150"
+      //
+      // pointer-events-auto es necesario, no decorativo: mientras el
+      // Drawer (vaul/Radix) de "Lugares guardados"/"Viajes recurrentes"
+      // está abierto, Radix pone "pointer-events: none" en <body> entero
+      // y solo lo reactiva en el contenido DEL PROPIO panel (visto en su
+      // código fuente, @radix-ui/react-dismissable-layer) — este div, al
+      // vivir en un portal fuera de ese árbol, lo hereda de <body> salvo
+      // que se reactive aquí. Encaja con el síntoma: el mapa se queda sin
+      // responder al arrastre (depende de que los eventos de puntero
+      // lleguen de verdad al lienzo) hasta que otra interacción (cambiar
+      // de estilo) fuerza un recálculo por otra vía.
+      className="pointer-events-auto fixed inset-0 z-[70] bg-background animate-in fade-in duration-150"
     >
       {/* El style en línea es necesario, no decorativo: mapbox-gl.css le
           añade a este div su propia clase "mapboxgl-map" en cuanto se crea

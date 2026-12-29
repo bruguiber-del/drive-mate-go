@@ -125,9 +125,12 @@ const RoutePreviewMap = ({ isOpen, onClose, origin, stops, destination }: RouteP
   if (!isOpen) return null;
 
   // Portal a <body>: se abre desde RecurringTripsSheet, un Drawer — ver el
-  // mismo comentario y arreglo en MapLocationPicker.tsx.
+  // mismo comentario y arreglo en MapLocationPicker.tsx. pointer-events-auto
+  // por el mismo motivo (Radix pone pointer-events:none en <body> entero
+  // mientras el Drawer está abierto, y este div lo hereda al vivir fuera
+  // de su árbol).
   return createPortal(
-    <div data-fullscreen-map-overlay="true" className="fixed inset-0 z-[70] bg-background animate-in fade-in duration-150">
+    <div data-fullscreen-map-overlay="true" className="pointer-events-auto fixed inset-0 z-[70] bg-background animate-in fade-in duration-150">
       {/* style en línea necesario: mapbox-gl.css le mete su propia clase
           "mapboxgl-map" (position:relative) a este div en cuanto se crea
           el mapa, y con la misma especificidad que "absolute" gana quien

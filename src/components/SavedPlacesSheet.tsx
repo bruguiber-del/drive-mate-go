@@ -280,25 +280,29 @@ const SavedPlacesSheet = ({ isOpen, onClose, currentLocation, places, initialKin
   // se queda mal colocado y con el mapa en blanco en vez de a pantalla
   // completa de verdad.
   return (
-    <Drawer open={isOpen} onOpenChange={(open) => !open && onClose()} shouldScaleBackground={false}>
+    <Drawer
+      open={isOpen}
+      // No basta con onPointerDownOutside/onFocusOutside del DrawerContent
+      // de abajo: vaul SOBRESCRIBE por dentro el onFocusOutside que se le
+      // pase (mirado en su código fuente, node_modules/vaul) — el de este
+      // componente nunca llegaba a ejecutarse. Aquí, en el punto final de
+      // verdad (decidir si se cierra o no), si ignoreOutsideDismissRef
+      // está activa se ignora el intento de cierre venga de donde venga.
+      onOpenChange={(open) => {
+        if (!open && !ignoreOutsideDismissRef.current) onClose();
+      }}
+      shouldScaleBackground={false}
+    >
       <DrawerContent
         className="max-h-[85vh] bg-background border-border"
         // MapLocationPicker se abre con un portal a <body> (fuera del DOM
-        // de este Drawer, para que ocupe la pantalla real entera — ver su
-        // propio comentario). Sin esto, Radix ve cualquier toque ahí
-        // dentro (p. ej. "Confirmar este sitio") como un toque FUERA del
-        // panel y lo cierra solo — bug reportado: al confirmar el sitio,
-        // en vez de volver al formulario, se veía el mapa principal de
-        // debajo porque este Drawer se había cerrado. Ver
-        // ignoreOutsideDismissRef más arriba: cubre también el caso en el
-        // que el target YA NO ES el selector de mapa (foco perdido al
-        // desmontarse el propio botón que se tocó).
+        // de este Drawer). Esto cubre el toque llegando AÚN DENTRO del
+        // selector (antes de que se cierre); el cierre de verdad lo
+        // decide onOpenChange de arriba, con ignoreOutsideDismissRef —
+        // onFocusOutside no se pone aquí porque vaul lo sobrescribe por
+        // dentro y nunca llegaría a ejecutarse (visto en su código
+        // fuente, node_modules/vaul).
         onPointerDownOutside={(e) => {
-          if (ignoreOutsideDismissRef.current || (e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
-            e.preventDefault();
-          }
-        }}
-        onFocusOutside={(e) => {
           if (ignoreOutsideDismissRef.current || (e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
             e.preventDefault();
           }

@@ -270,24 +270,25 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
   // SavedPlacesSheet — sin esto, el MapLocationPicker que se abre desde
   // aquí (más abajo) sale con el mapa en blanco.
   return (
-    <Drawer open={isOpen} onOpenChange={(open) => !open && onClose()} shouldScaleBackground={false}>
+    <Drawer
+      open={isOpen}
+      // Ver el mismo comentario en SavedPlacesSheet.tsx: vaul sobrescribe
+      // por dentro el onFocusOutside que se le pase a DrawerContent, así
+      // que ese filtro nunca se llegaba a ejecutar. Aquí, en el punto
+      // final de verdad, se ignora el cierre mientras la ref esté activa.
+      onOpenChange={(open) => {
+        if (!open && !ignoreOutsideDismissRef.current) onClose();
+      }}
+      shouldScaleBackground={false}
+    >
       {/* h fija (no max-h): que ocupe toda la pantalla y el contenido quede
           arriba, en vez de un sheet que se encoge a su contenido y deja
           medio mapa visible por encima (como pasaba con los resultados de
           búsqueda, que son cortos). */}
       <DrawerContent
         className="h-[92vh] bg-background border-border"
-        // RoutePreviewMap se abre con un portal a <body>, fuera del DOM de
-        // este Drawer — sin esto, Radix ve un toque ahí dentro como FUERA
-        // del panel y lo cierra solo, soltando el Drawer y dejando ver el
-        // mapa principal de debajo. Ver el mismo arreglo en
-        // SavedPlacesSheet.tsx.
+        // Ver el mismo arreglo/comentario en SavedPlacesSheet.tsx.
         onPointerDownOutside={(e) => {
-          if (ignoreOutsideDismissRef.current || (e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
-            e.preventDefault();
-          }
-        }}
-        onFocusOutside={(e) => {
           if (ignoreOutsideDismissRef.current || (e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
             e.preventDefault();
           }
