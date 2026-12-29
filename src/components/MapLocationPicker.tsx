@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
-import { X, MapPin, Loader2 } from 'lucide-react';
+import { X, MapPin, Loader2, Layers } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
-import { MAPBOX_TOKEN, MAPBOX_STYLE } from '@/lib/mapboxConfig';
+import { MAPBOX_TOKEN, MAPBOX_STYLE_URLS, MAP_STYLE_LABELS, type MapStyleId } from '@/lib/mapboxConfig';
 import type { PickedPlace } from '@/components/PlacePicker';
 
 mapboxgl.accessToken = MAPBOX_TOKEN;
@@ -26,6 +26,14 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
   const [resolving, setResolving] = useState(false);
+  // Mismo tipo de mapa que el usuario ya tenga elegido en la pantalla
+  // principal (normal/claro/satélite/relieve) — el satélite en concreto
+  // ayuda a ubicarse por el edificio/terreno real, no solo por calles.
+  const [mapStyleId, setMapStyleId] = useState<MapStyleId>(
+    () => (localStorage.getItem('vimatch_map_style') as MapStyleId | null) ?? 'standard',
+  );
+  const [styleFlash, setStyleFlash] = useState<string | null>(null);
+  const styleFlashTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
 
   // initialCenter es tu ubicación GPS en vivo — se sigue actualizando sola
   // mientras este selector está abierto (te muevas o no, por el ruido
@@ -48,7 +56,7 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
       : [-0.4087, 42.1401];
     map.current = new mapboxgl.Map({
       container: mapContainer.current,
-      style: MAPBOX_STYLE,
+      style: MAPBOX_STYLE_URLS[mapStyleId],
       center,
       zoom: 16,
       attributionControl: false,
@@ -59,7 +67,22 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
       map.current?.remove();
       map.current = null;
     };
+    // mapStyleId no va en las deps a propósito: cambiarlo no debe destruir
+    // y recrear el mapa (mismo motivo que initialCenterRef más arriba) —
+    // handleCycleMapStyle llama a map.current.setStyle() directamente.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
+
+  const handleCycleMapStyle = () => {
+    const order: MapStyleId[] = ['standard', 'light', 'satellite', 'terrain'];
+    const next = order[(order.indexOf(mapStyleId) + 1) % order.length];
+    setMapStyleId(next);
+    localStorage.setItem('vimatch_map_style', next);
+    map.current?.setStyle(MAPBOX_STYLE_URLS[next]);
+    if (styleFlashTimeoutRef.current) clearTimeout(styleFlashTimeoutRef.current);
+    setStyleFlash(MAP_STYLE_LABELS[next]);
+    styleFlashTimeoutRef.current = setTimeout(() => setStyleFlash(null), 1500);
+  };
 
   const handleConfirm = async () => {
     if (!map.current) return;
@@ -125,9 +148,11 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
           <X className="w-4 h-4" />
         </Button>
         <div className="glass-strong rounded-full px-3 py-1.5 text-xs font-medium text-foreground">
-          Mueve el mapa para elegir el sitio
+          {styleFlash ? `Mapa: ${styleFlash}` : 'Mueve el mapa para elegir el sitio'}
         </div>
-        <div className="w-8" />
+        <Button variant="glass" size="icon-sm" onClick={handleCycleMapStyle} aria-label="Cambiar tipo de mapa">
+          <Layers className="w-4 h-4" />
+        </Button>
       </div>
 
       <div
