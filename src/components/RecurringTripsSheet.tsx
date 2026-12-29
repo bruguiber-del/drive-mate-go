@@ -251,7 +251,10 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
   };
 
   return (
-    <Drawer open={isOpen} onOpenChange={(open) => !open && onClose()}>
+    {/* shouldScaleBackground=false: ver el mismo comentario en
+        SavedPlacesSheet — sin esto, el MapLocationPicker que se abre desde
+        aquí (más abajo) sale con el mapa en blanco. */}
+    <Drawer open={isOpen} onOpenChange={(open) => !open && onClose()} shouldScaleBackground={false}>
       {/* h fija (no max-h): que ocupe toda la pantalla y el contenido quede
           arriba, en vez de un sheet que se encoge a su contenido y deja
           medio mapa visible por encima (como pasaba con los resultados de
