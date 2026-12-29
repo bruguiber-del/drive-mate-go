@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { X, MapPin, Loader2 } from 'lucide-react';
@@ -80,7 +81,15 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
 
   if (!isOpen) return null;
 
-  return (
+  // Portal directo a <body>: este selector se abre casi siempre desde
+  // dentro de un Drawer (p. ej. "Lugares guardados"), y la propia app vive
+  // metida en un marco con transform:translateZ(0) (ver Index.tsx) para
+  // centrarla en pantallas anchas — un position:fixed normal, anidado ahí
+  // dentro, se queda atado a ese marco/Drawer en vez de a la pantalla real,
+  // y acaba recortado o por detrás de lo que esté encima. Con el portal,
+  // este div es un hijo directo de <body>: ningún contenedor de por medio
+  // le afecta, y siempre ocupa la pantalla real entera por encima de todo.
+  return createPortal(
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -117,7 +126,8 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
           Confirmar este sitio
         </Button>
       </div>
-    </motion.div>
+    </motion.div>,
+    document.body,
   );
 };
 
