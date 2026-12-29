@@ -56,6 +56,17 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
     map.current.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
     requestAnimationFrame(() => map.current?.resize());
 
+    // DEBUG TEMPORAL — quitar en cuanto sepamos por qué no cargan las
+    // teselas: saca el error real en un alert() nativo (funciona en
+    // Capacitor sin conectar el cable), ya que adivinando a ciegas no
+    // estamos dando con la causa.
+    map.current.on('error', (e: any) => {
+      window.alert('Mapbox error: ' + (e?.error?.message || JSON.stringify(e?.error || e)));
+    });
+    map.current.on('load', () => {
+      window.alert('Mapbox: load OK, tamaño contenedor ' + JSON.stringify(map.current?.getContainer().getBoundingClientRect()));
+    });
+
     return () => {
       map.current?.remove();
       map.current = null;
