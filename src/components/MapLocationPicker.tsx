@@ -54,20 +54,20 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
       attributionControl: false,
     });
     map.current.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
-    requestAnimationFrame(() => map.current?.resize());
 
-    // DEBUG TEMPORAL — quitar en cuanto sepamos por qué no cargan las
-    // teselas: saca el error real en un alert() nativo (funciona en
-    // Capacitor sin conectar el cable), ya que adivinando a ciegas no
-    // estamos dando con la causa.
-    map.current.on('error', (e: any) => {
-      window.alert('Mapbox error: ' + (e?.error?.message || JSON.stringify(e?.error || e)));
-    });
-    map.current.on('load', () => {
-      window.alert('Mapbox: load OK, tamaño contenedor ' + JSON.stringify(map.current?.getContainer().getBoundingClientRect()));
-    });
+    // Justo al abrir (portal recién montado a pantalla completa), el
+    // contenedor puede medir alto 0 durante un instante — confirmado en
+    // dispositivo con getBoundingClientRect() dando height:0 pese a un
+    // ancho correcto. Un único resize() en el siguiente frame se queda
+    // con ESE 0 grabado para siempre: sin otro resize posterior, Mapbox
+    // no vuelve a medir por su cuenta. Con ResizeObserver se le avisa
+    // cada vez que el contenedor cambia de tamaño de verdad, así que en
+    // cuanto el alto se asienta al real, el mapa se redibuja ya bien.
+    const resizeObserver = new ResizeObserver(() => map.current?.resize());
+    resizeObserver.observe(mapContainer.current);
 
     return () => {
+      resizeObserver.disconnect();
       map.current?.remove();
       map.current = null;
     };
