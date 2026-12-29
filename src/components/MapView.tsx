@@ -1244,6 +1244,16 @@ const MapView = ({
         ? ROAD_ALERT_WARN_DISTANCE_M.radar
         : RADAR_NEARBY_RADIUS_POBLADO_M;
 
+    // Progreso actual en la ruta (si hay una activa) — para que un radar
+    // "en la ruta" (dentro de RADAR_ON_ROUTE_RADIUS_M de perpendicular)
+    // pero a kilómetros de donde estás AHORA no se cuele por ese camino
+    // saltándose el radio de cercanía (500m en poblado). Mismo tope ancho
+    // que el propio chequeo de "en ruta", no el estrecho de enganchar GPS.
+    const nowAlongRoute =
+      showRoute && route && route.coordinates.length >= 2 && markerLocation
+        ? distanceAlongRoute(markerLocation, route.coordinates, RADAR_ON_ROUTE_RADIUS_M)
+        : null;
+
     const radarsToRender = showAllRadars
       ? visibleRoadAlerts
       : visibleRoadAlerts.filter((alert) => {
@@ -1253,7 +1263,13 @@ const MapView = ({
           }
           if (showRoute && route && route.coordinates.length >= 2) {
             const d = distanceToRoute([alert.lat, alert.lng], route.coordinates);
-            if (d != null && d <= RADAR_ON_ROUTE_RADIUS_M) return true;
+            if (d != null && d <= RADAR_ON_ROUTE_RADIUS_M) {
+              if (nowAlongRoute == null) return true;
+              const alertAlongRoute = distanceAlongRoute([alert.lat, alert.lng], route.coordinates, RADAR_ON_ROUTE_RADIUS_M);
+              if (alertAlongRoute == null) return true;
+              const aheadM = alertAlongRoute - nowAlongRoute;
+              if (aheadM >= -RADAR_ON_ROUTE_RADIUS_M && aheadM <= nearbyRadiusM) return true;
+            }
           }
           return false;
         });

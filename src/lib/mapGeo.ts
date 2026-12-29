@@ -119,12 +119,20 @@ export function distanceToRoute(point: [number, number], route: [number, number]
  * lejos en la carretera pero cerca en el mapa.
  *
  * Devuelve null si la ruta tiene menos de 2 puntos o si el punto más
- * cercano de la polilínea queda a más de ROUTE_PROGRESS_MAX_M — ahí ya no
- * se puede saber con fiabilidad en qué tramo de la ruta estás.
+ * cercano de la polilínea queda a más de `maxProjectionDistM` (por defecto
+ * ROUTE_PROGRESS_MAX_M, pensado para enganchar tu posición GPS a la vía) —
+ * ahí ya no se puede saber con fiabilidad en qué tramo de la ruta estás.
+ * Un caso de uso distinto (p. ej. saber cuánto falta para un radar que ya
+ * se sabe que está "en la ruta" por distanceToRoute, con su propio radio
+ * más ancho) puede pasar un tope mayor explícitamente.
  */
-export function distanceAlongRoute(point: [number, number], route: [number, number][]): number | null {
+export function distanceAlongRoute(
+  point: [number, number],
+  route: [number, number][],
+  maxProjectionDistM: number = ROUTE_PROGRESS_MAX_M,
+): number | null {
   const best = projectOntoRoute(point, route);
-  if (!best || Math.sqrt(best.distSq) > ROUTE_PROGRESS_MAX_M) return null;
+  if (!best || Math.sqrt(best.distSq) > maxProjectionDistM) return null;
 
   let cumulative = 0;
   for (let i = 0; i < best.segment; i += 1) {

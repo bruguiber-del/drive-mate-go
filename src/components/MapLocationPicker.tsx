@@ -26,10 +26,24 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
   const map = useRef<mapboxgl.Map | null>(null);
   const [resolving, setResolving] = useState(false);
 
+  // initialCenter es tu ubicación GPS en vivo — se sigue actualizando sola
+  // mientras este selector está abierto (te muevas o no, por el ruido
+  // normal del GPS). Si entrara en las deps del efecto de abajo, cada
+  // actualización destruía y volvía a crear el mapa de Mapbox entero una y
+  // otra vez, sin darle tiempo nunca a cargar ni una tesela — el mapa se
+  // veía permanentemente en negro. Con esta ref se usa el valor que haya
+  // AL ABRIR como punto de partida, pero no se vuelve a tocar el mapa si
+  // cambia después.
+  const initialCenterRef = useRef(initialCenter);
+  useEffect(() => {
+    initialCenterRef.current = initialCenter;
+  }, [initialCenter]);
+
   useEffect(() => {
     if (!isOpen || !mapContainer.current || map.current) return;
-    const center: [number, number] = initialCenter
-      ? [initialCenter[1], initialCenter[0]]
+    const start = initialCenterRef.current;
+    const center: [number, number] = start
+      ? [start[1], start[0]]
       : [-0.4087, 42.1401];
     map.current = new mapboxgl.Map({
       container: mapContainer.current,
@@ -45,7 +59,7 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
       map.current?.remove();
       map.current = null;
     };
-  }, [isOpen, initialCenter]);
+  }, [isOpen]);
 
   const handleConfirm = async () => {
     if (!map.current) return;
