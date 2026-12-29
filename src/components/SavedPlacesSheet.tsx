@@ -280,6 +280,14 @@ const SavedPlacesSheet = ({ isOpen, onClose, currentLocation, places, initialKin
             e.preventDefault();
           }
         }}
+        // Lo mismo, pero para cuando el foco (no un toque) "sale" del
+        // panel — p. ej. tras un alert() nativo u otro diálogo del
+        // sistema que le quita el foco a todo momentáneamente.
+        onFocusOutside={(e) => {
+          if ((e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
+            e.preventDefault();
+          }
+        }}
       >
         <div className="overflow-y-auto px-4 pb-6">
           <DrawerHeader className="px-0 pt-2 pb-3">

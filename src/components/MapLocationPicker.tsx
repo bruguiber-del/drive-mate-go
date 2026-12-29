@@ -34,9 +34,6 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
   );
   const [styleFlash, setStyleFlash] = useState<string | null>(null);
   const styleFlashTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
-  // DEBUG TEMPORAL — para saber con certeza si arrastrar el mapa mueve de
-  // verdad el centro interno (y no solo lo que se ve en pantalla).
-  const [liveCenterText, setLiveCenterText] = useState('');
   // setStyle() tarda un momento en cargar (pide de red el estilo nuevo
   // entero). Si se pulsa el botón otra vez ANTES de que termine (o antes
   // de que cargue el estilo inicial del mapa), mapbox-gl se queda a medio
@@ -82,13 +79,18 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
     const resizeObserver = new ResizeObserver(() => map.current?.resize());
     resizeObserver.observe(mapContainer.current);
 
-    // DEBUG TEMPORAL
-    const updateLiveCenter = () => {
-      const c = map.current?.getCenter();
-      if (c) setLiveCenterText(`${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}`);
-    };
-    map.current.on('move', updateLiveCenter);
-    updateLiveCenter();
+    // Confirmado en dispositivo real: justo al abrir, el mapa no respondía
+    // al arrastre (aunque se veía bien) hasta cambiar de tipo de mapa —
+    // Mapbox calcula el tamaño/posición real del contenedor UNA VEZ, al
+    // construirse, y si en ESE instante exacto el layout aún no se había
+    // asentado del todo (recién montado el portal a <body>), sus gestos
+    // de arrastre quedan calculados sobre coordenadas desajustadas; un
+    // cambio de estilo fuerza por dentro un recálculo que lo corrige por
+    // casualidad. Forzar un par de resize() explícitos, ya con el layout
+    // asentado de verdad, corrige lo mismo sin depender de tocar el botón
+    // de capas.
+    requestAnimationFrame(() => map.current?.resize());
+    setTimeout(() => map.current?.resize(), 300);
 
     // El primer estilo (con el que se crea el mapa, arriba) también tarda
     // en cargar — hasta que no termine, cualquier setStyle() de en medio
@@ -168,11 +170,8 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
       const res = await fetch(`https://api.mapbox.com/geocoding/v5/mapbox.places/${lng},${lat}.json?${params.toString()}`);
       const data = await res.json();
       const name = data?.features?.[0]?.place_name ?? 'Punto marcado en el mapa';
-      // DEBUG TEMPORAL — para ver exactamente qué se está confirmando.
-      window.alert(`Confirmando: ${lat.toFixed(5)}, ${lng.toFixed(5)}\n${name}`);
       onConfirm({ name, lat, lng });
-    } catch (err) {
-      window.alert(`Confirmando (geocoding falló): ${lat.toFixed(5)}, ${lng.toFixed(5)}\n${err}`);
+    } catch {
       onConfirm({ name: 'Punto marcado en el mapa', lat, lng });
     } finally {
       setResolving(false);
@@ -227,7 +226,7 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
           <X className="w-4 h-4" />
         </Button>
         <div className="glass-strong rounded-full px-3 py-1.5 text-xs font-medium text-foreground">
-          {styleFlash ? `Mapa: ${styleFlash}` : `DEBUG ${liveCenterText}`}
+          {styleFlash ? `Mapa: ${styleFlash}` : 'Mueve el mapa para elegir el sitio'}
         </div>
         <Button variant="glass" size="icon-sm" onClick={handleCycleMapStyle} aria-label="Cambiar tipo de mapa">
           <Layers className="w-4 h-4" />

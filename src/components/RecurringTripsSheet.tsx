@@ -271,6 +271,11 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
             e.preventDefault();
           }
         }}
+        onFocusOutside={(e) => {
+          if ((e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
+            e.preventDefault();
+          }
+        }}
       >
         <div className="overflow-y-auto px-4 pb-6">
           <DrawerHeader className="px-0 pt-2 pb-3">
