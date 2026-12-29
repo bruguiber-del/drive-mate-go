@@ -258,13 +258,13 @@ const SavedPlacesSheet = ({ isOpen, onClose, currentLocation, places, initialKin
     }
   };
 
+  // shouldScaleBackground=false: por defecto vaul encoge body con un
+  // transform mientras el cajón está abierto — eso convierte body en el
+  // contenedor de cualquier position:fixed de la página, así que
+  // MapLocationPicker (fixed inset-0, para elegir el sitio en el mapa)
+  // se queda mal colocado y con el mapa en blanco en vez de a pantalla
+  // completa de verdad.
   return (
-    {/* shouldScaleBackground=false: por defecto vaul encoge body con un
-        transform mientras el cajón está abierto — eso convierte body en el
-        contenedor de cualquier position:fixed de la página, así que
-        MapLocationPicker (fixed inset-0, para elegir el sitio en el mapa)
-        se queda mal colocado y con el mapa en blanco en vez de a pantalla
-        completa de verdad. */}
     <Drawer open={isOpen} onOpenChange={(open) => !open && onClose()} shouldScaleBackground={false}>
       <DrawerContent className="max-h-[85vh] bg-background border-border">
         <div className="overflow-y-auto px-4 pb-6">
