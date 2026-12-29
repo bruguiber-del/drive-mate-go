@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { X, MapPin, Loader2, Layers } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { MAPBOX_TOKEN, MAPBOX_STYLE_URLS, MAP_STYLE_LABELS, type MapStyleId } from '@/lib/mapboxConfig';
 import type { PickedPlace } from '@/components/PlacePicker';
@@ -34,6 +33,10 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
   );
   const [styleFlash, setStyleFlash] = useState<string | null>(null);
   const styleFlashTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  // DEBUG TEMPORAL — para confirmar sin más rondas de capturas si quitar
+  // framer-motion ha arreglado el arrastre: un texto en vivo (no bloquea
+  // nada, a diferencia de un alert()) con el centro actual del mapa.
+  const [liveCenterText, setLiveCenterText] = useState('');
   // setStyle() tarda un momento en cargar (pide de red el estilo nuevo
   // entero). Si se pulsa el botón otra vez ANTES de que termine (o antes
   // de que cargue el estilo inicial del mapa), mapbox-gl se queda a medio
@@ -91,6 +94,14 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
     // de capas.
     requestAnimationFrame(() => map.current?.resize());
     setTimeout(() => map.current?.resize(), 300);
+
+    // DEBUG TEMPORAL
+    const updateLiveCenter = () => {
+      const c = map.current?.getCenter();
+      if (c) setLiveCenterText(`${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}`);
+    };
+    map.current.on('move', updateLiveCenter);
+    updateLiveCenter();
 
     // El primer estilo (con el que se crea el mapa, arriba) también tarda
     // en cargar — hasta que no termine, cualquier setStyle() de en medio
@@ -189,12 +200,16 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
   // este div es un hijo directo de <body>: ningún contenedor de por medio
   // le afecta, y siempre ocupa la pantalla real entera por encima de todo.
   return createPortal(
-    <motion.div
+    <div
       data-fullscreen-map-overlay="true"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[70] bg-background"
+      // Antes: motion.div (framer-motion) con un simple fundido de
+      // entrada. Quitado: un transform aplicado por JS justo al montar
+      // (aunque sea solo para opacidad) puede dejar a WebKit con la
+      // matriz de toques desincronizada un instante — encaja con el
+      // síntoma visto en dispositivo (el mapa no respondía al arrastre
+      // hasta forzar un recálculo cambiando de estilo). Con un div
+      // normal no hay ningún transform de por medio que vigilar.
+      className="fixed inset-0 z-[70] bg-background animate-in fade-in duration-150"
     >
       {/* El style en línea es necesario, no decorativo: mapbox-gl.css le
           añade a este div su propia clase "mapboxgl-map" en cuanto se crea
@@ -226,7 +241,7 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
           <X className="w-4 h-4" />
         </Button>
         <div className="glass-strong rounded-full px-3 py-1.5 text-xs font-medium text-foreground">
-          {styleFlash ? `Mapa: ${styleFlash}` : 'Mueve el mapa para elegir el sitio'}
+          {styleFlash ? `Mapa: ${styleFlash}` : `DEBUG ${liveCenterText}`}
         </div>
         <Button variant="glass" size="icon-sm" onClick={handleCycleMapStyle} aria-label="Cambiar tipo de mapa">
           <Layers className="w-4 h-4" />
@@ -242,7 +257,7 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
           Confirmar este sitio
         </Button>
       </div>
-    </motion.div>,
+    </div>,
     document.body,
   );
 };

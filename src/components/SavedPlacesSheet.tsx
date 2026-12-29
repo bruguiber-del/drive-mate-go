@@ -147,6 +147,21 @@ const SavedPlacesSheet = ({ isOpen, onClose, currentLocation, places, initialKin
   const [saving, setSaving] = useState(false);
   const [locating, setLocating] = useState(false);
   const [showMapPicker, setShowMapPicker] = useState(false);
+  // Al confirmar o cerrar el selector de mapa, el propio botón que se
+  // acaba de tocar se desmonta de golpe (el selector se cierra) — y
+  // cuando un elemento CON EL FOCO desaparece así, el navegador manda el
+  // foco a <body> sin más. Radix lo detecta como "el foco salió del
+  // panel" y lo cierra solo (bug reportado: confirmar el sitio mandaba a
+  // la pantalla principal). Mirar en qué elemento cayó el evento no basta
+  // — para entonces ese elemento ya no existe, el target es <body>. Con
+  // esta ref, mientras el selector esté abierto (o se acabe de cerrar) se
+  // ignora cualquier toque/foco "fuera", sin depender de dónde cayó.
+  const ignoreOutsideDismissRef = useRef(false);
+  const closeMapPicker = () => {
+    ignoreOutsideDismissRef.current = true;
+    setShowMapPicker(false);
+    setTimeout(() => { ignoreOutsideDismissRef.current = false; }, 400);
+  };
 
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const highlightTimerRef = useRef<number | null>(null);
@@ -274,17 +289,17 @@ const SavedPlacesSheet = ({ isOpen, onClose, currentLocation, places, initialKin
         // dentro (p. ej. "Confirmar este sitio") como un toque FUERA del
         // panel y lo cierra solo — bug reportado: al confirmar el sitio,
         // en vez de volver al formulario, se veía el mapa principal de
-        // debajo porque este Drawer se había cerrado.
+        // debajo porque este Drawer se había cerrado. Ver
+        // ignoreOutsideDismissRef más arriba: cubre también el caso en el
+        // que el target YA NO ES el selector de mapa (foco perdido al
+        // desmontarse el propio botón que se tocó).
         onPointerDownOutside={(e) => {
-          if ((e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
+          if (ignoreOutsideDismissRef.current || (e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
             e.preventDefault();
           }
         }}
-        // Lo mismo, pero para cuando el foco (no un toque) "sale" del
-        // panel — p. ej. tras un alert() nativo u otro diálogo del
-        // sistema que le quita el foco a todo momentáneamente.
         onFocusOutside={(e) => {
-          if ((e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
+          if (ignoreOutsideDismissRef.current || (e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
             e.preventDefault();
           }
         }}
@@ -439,10 +454,10 @@ const SavedPlacesSheet = ({ isOpen, onClose, currentLocation, places, initialKin
         <Suspense fallback={null}>
           <MapLocationPicker
             isOpen={showMapPicker}
-            onClose={() => setShowMapPicker(false)}
+            onClose={closeMapPicker}
             onConfirm={(picked) => {
               setPlace(picked);
-              setShowMapPicker(false);
+              closeMapPicker();
             }}
             initialCenter={currentLocation}
           />

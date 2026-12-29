@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { X, Navigation, Share2 } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { Clipboard } from '@capacitor/clipboard';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
@@ -90,11 +89,9 @@ const DestinationPreview = ({ place, onClose, onGo }: DestinationPreviewProps) =
   // Index.tsx) que ataría este position:fixed a ese marco en vez de a la
   // pantalla real — mismo arreglo que en MapLocationPicker.tsx.
   return createPortal(
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[70] bg-background"
+    <div
+      data-fullscreen-map-overlay="true"
+      className="fixed inset-0 z-[70] bg-background animate-in fade-in duration-150"
     >
       {/* style en línea necesario: mapbox-gl.css le mete su propia clase
           "mapboxgl-map" (position:relative) a este div en cuanto se crea
@@ -132,7 +129,7 @@ const DestinationPreview = ({ place, onClose, onGo }: DestinationPreviewProps) =
           </Button>
         </div>
       </div>
-    </motion.div>,
+    </div>,
     document.body,
   );
 };

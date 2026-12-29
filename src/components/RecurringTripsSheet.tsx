@@ -1,4 +1,4 @@
-import { useEffect, useState, lazy, Suspense } from 'react';
+import { useEffect, useState, useRef, lazy, Suspense } from 'react';
 import { Plus, Trash2, Pencil, Clock, MapPin, Navigation, LocateFixed, Loader2, Repeat, CalendarDays, Users, Lock, Car, User, ArrowLeft, X, Map as MapIcon, Route as RouteIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -186,6 +186,22 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
   const [stopPickerOpen, setStopPickerOpen] = useState(false);
   const [mapPickerTarget, setMapPickerTarget] = useState<'origin' | 'destination' | 'stop' | null>(null);
   const [showRoutePreview, setShowRoutePreview] = useState(false);
+  // Ver el mismo comentario/arreglo en SavedPlacesSheet.tsx: al cerrar o
+  // confirmar el mapa a pantalla completa, el propio botón tocado se
+  // desmonta de golpe, el foco cae a <body>, y Radix lo lee como "el foco
+  // salió del panel" y cierra el Drawer solo. Con esta ref se ignora
+  // mientras el mapa esté abierto o se acabe de cerrar.
+  const ignoreOutsideDismissRef = useRef(false);
+  const closeMapPicker = () => {
+    ignoreOutsideDismissRef.current = true;
+    setMapPickerTarget(null);
+    setTimeout(() => { ignoreOutsideDismissRef.current = false; }, 400);
+  };
+  const closeRoutePreview = () => {
+    ignoreOutsideDismissRef.current = true;
+    setShowRoutePreview(false);
+    setTimeout(() => { ignoreOutsideDismissRef.current = false; }, 400);
+  };
   const addStop = (place: PickedPlace) => {
     setStops((prev) => [...prev, { lat: place.lat, lng: place.lng, name: place.name }]);
     setStopPickerOpen(false);
@@ -267,12 +283,12 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
         // mapa principal de debajo. Ver el mismo arreglo en
         // SavedPlacesSheet.tsx.
         onPointerDownOutside={(e) => {
-          if ((e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
+          if (ignoreOutsideDismissRef.current || (e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
             e.preventDefault();
           }
         }}
         onFocusOutside={(e) => {
-          if ((e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
+          if (ignoreOutsideDismissRef.current || (e.target as HTMLElement | null)?.closest('[data-fullscreen-map-overlay]')) {
             e.preventDefault();
           }
         }}
@@ -773,12 +789,12 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
         <Suspense fallback={null}>
           <MapLocationPicker
             isOpen={!!mapPickerTarget}
-            onClose={() => setMapPickerTarget(null)}
+            onClose={closeMapPicker}
             onConfirm={(picked) => {
               if (mapPickerTarget === 'destination') setDestination(picked);
               else if (mapPickerTarget === 'origin') setOrigin(picked);
               else if (mapPickerTarget === 'stop') addStop(picked);
-              setMapPickerTarget(null);
+              closeMapPicker();
             }}
             initialCenter={currentLocation}
           />
@@ -789,7 +805,7 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
         <Suspense fallback={null}>
           <RoutePreviewMap
             isOpen={showRoutePreview}
-            onClose={() => setShowRoutePreview(false)}
+            onClose={closeRoutePreview}
             origin={origin}
             stops={stops}
             destination={destination}

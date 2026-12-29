@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { X, Loader2 } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { MAPBOX_TOKEN, MAPBOX_STYLE } from '@/lib/mapboxConfig';
 import { ROUTE_COLOR } from '@/lib/mapGeoJSON';
@@ -128,7 +127,7 @@ const RoutePreviewMap = ({ isOpen, onClose, origin, stops, destination }: RouteP
   // Portal a <body>: se abre desde RecurringTripsSheet, un Drawer — ver el
   // mismo comentario y arreglo en MapLocationPicker.tsx.
   return createPortal(
-    <motion.div data-fullscreen-map-overlay="true" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] bg-background">
+    <div data-fullscreen-map-overlay="true" className="fixed inset-0 z-[70] bg-background animate-in fade-in duration-150">
       {/* style en línea necesario: mapbox-gl.css le mete su propia clase
           "mapboxgl-map" (position:relative) a este div en cuanto se crea
           el mapa, y con la misma especificidad que "absolute" gana quien
@@ -167,7 +166,7 @@ const RoutePreviewMap = ({ isOpen, onClose, origin, stops, destination }: RouteP
           <p className="text-xs text-muted-foreground">{error}</p>
         ) : null}
       </div>
-    </motion.div>,
+    </div>,
     document.body,
   );
 };
