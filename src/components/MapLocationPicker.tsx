@@ -34,6 +34,14 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
   );
   const [styleFlash, setStyleFlash] = useState<string | null>(null);
   const styleFlashTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  // setStyle() tarda un momento en cargar (pide de red el estilo nuevo
+  // entero). Si se pulsa el botón otra vez ANTES de que termine (o antes
+  // de que cargue el estilo inicial del mapa), mapbox-gl se queda a medio
+  // cambiar y el mapa aparece pillado/congelado. Con esto, mientras hay un
+  // cambio en curso solo se guarda el último que se haya pedido, y se
+  // aplica en cuanto el anterior termine — nunca se solapan dos a la vez.
+  const styleChangingRef = useRef(false);
+  const pendingStyleIdRef = useRef<MapStyleId | null>(null);
 
   // initialCenter es tu ubicación GPS en vivo — se sigue actualizando sola
   // mientras este selector está abierto (te muevas o no, por el ruido
@@ -63,6 +71,20 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
     });
     map.current.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right');
 
+    // El primer estilo (con el que se crea el mapa, arriba) también tarda
+    // en cargar — hasta que no termine, cualquier setStyle() de en medio
+    // puede dejarlo pillado igual que uno solapado con otro.
+    styleChangingRef.current = true;
+    let initialSettled = false;
+    const settleInitial = () => {
+      if (initialSettled) return;
+      initialSettled = true;
+      styleChangingRef.current = false;
+      applyPendingStyle();
+    };
+    map.current.once('load', settleInitial);
+    setTimeout(settleInitial, 8000);
+
     return () => {
       map.current?.remove();
       map.current = null;
@@ -73,15 +95,48 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
+  const applyPendingStyle = () => {
+    const pending = pendingStyleIdRef.current;
+    if (!pending || !map.current) return;
+    pendingStyleIdRef.current = null;
+    styleChangingRef.current = true;
+    map.current.setStyle(MAPBOX_STYLE_URLS[pending]);
+    let settled = false;
+    const settle = () => {
+      if (settled) return;
+      settled = true;
+      styleChangingRef.current = false;
+      applyPendingStyle();
+    };
+    map.current.once('style.load', settle);
+    // Red de seguridad: sin red (o un estilo que no llega a cargar), el
+    // evento 'style.load' puede no llegar nunca — sin esto, el botón se
+    // quedaría bloqueado para siempre creyendo que aún hay un cambio en
+    // curso.
+    setTimeout(settle, 8000);
+  };
+
   const handleCycleMapStyle = () => {
     const order: MapStyleId[] = ['standard', 'light', 'satellite', 'terrain'];
-    const next = order[(order.indexOf(mapStyleId) + 1) % order.length];
+    // Si ya hay uno pendiente (varios toques seguidos antes de que el
+    // primero termine), se avanza desde ESE, no desde mapStyleId — que
+    // todavía no se habrá actualizado por los toques anteriores.
+    const current = pendingStyleIdRef.current ?? mapStyleId;
+    const next = order[(order.indexOf(current) + 1) % order.length];
     setMapStyleId(next);
     localStorage.setItem('vimatch_map_style', next);
-    map.current?.setStyle(MAPBOX_STYLE_URLS[next]);
     if (styleFlashTimeoutRef.current) clearTimeout(styleFlashTimeoutRef.current);
     setStyleFlash(MAP_STYLE_LABELS[next]);
     styleFlashTimeoutRef.current = setTimeout(() => setStyleFlash(null), 1500);
+
+    if (styleChangingRef.current) {
+      // Ya hay un cambio en curso (o el estilo inicial aún no ha cargado):
+      // se guarda este para aplicarlo en cuanto termine, sin solaparlo.
+      pendingStyleIdRef.current = next;
+      return;
+    }
+    pendingStyleIdRef.current = next;
+    applyPendingStyle();
   };
 
   const handleConfirm = async () => {
