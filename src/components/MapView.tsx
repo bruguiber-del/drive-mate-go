@@ -373,6 +373,9 @@ const MapView = ({
   // Se incrementa para forzar un reintento del dibujado de la ruta cuando el
   // estilo no estaba listo la primera vez (ver el efecto de la línea de ruta).
   const [styleRetryTick, setStyleRetryTick] = useState(0);
+  // DEBUG TEMPORAL — ver useOfficialRadars.ts para el resto de este mismo
+  // rastreo temporal.
+  const [markerEffectMs, setMarkerEffectMs] = useState<number | null>(null);
 
   // The marker position is driven by real GPS (rawUserLocation) by default.
   // simulatedPosition only takes over once the user explicitly starts driving
@@ -463,7 +466,7 @@ const MapView = ({
   // no solo mientras hay ruta activa: también mirando el mapa sin navegar,
   // a petición explícita ("si hago pequeño el mapa, poder ver los radares
   // donde están todos posicionados").
-  const { radars: officialRadars, status: officialRadarsStatus } = useOfficialRadars(mapReady, mapBounds);
+  const { radars: officialRadars, status: officialRadarsStatus, debugInfo: officialRadarsDebug } = useOfficialRadars(mapReady, mapBounds);
   useEffect(() => {
     onOfficialRadarsStatusChange?.(officialRadarsStatus, officialRadars.length);
   }, [officialRadarsStatus, officialRadars.length, onOfficialRadarsStatusChange]);
@@ -1236,6 +1239,9 @@ const MapView = ({
   useEffect(() => {
     if (!map.current || !mapReady) return;
     const m = map.current;
+    // DEBUG TEMPORAL — cuánto tarda esto en sí (aparte del propio fetch),
+    // parte de la misma investigación de arriba.
+    const markerEffectStartedAt = performance.now();
     if (!m.isStyleLoaded()) {
       // Mismo motivo que el efecto de la ruta: si el estilo se está
       // recargando justo ahora (p. ej. al cambiar de tipo de mapa), antes
@@ -1395,6 +1401,9 @@ const MapView = ({
         .addTo(m);
       roadAlertMarkersRef.current.push(marker);
     }
+    // DEBUG TEMPORAL — ver aquí mismo (overlay) si el tiempo se va en
+    // pintar esto (oficiales + reportados + capa GeoJSON) o en el fetch.
+    setMarkerEffectMs(Math.round(performance.now() - markerEffectStartedAt));
     requestAnimationFrame(updateMarkerLabelVisibility);
   }, [visibleRoadAlerts, mapReady, onConfirmRoadAlert, updateMarkerLabelVisibility, styleRetryTick, showAllRadars, markerLocation, showRoute, route]);
 
@@ -1675,6 +1684,16 @@ const MapView = ({
       <div ref={mapContainer} className="absolute inset-0 z-0" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
       {/* Decorative gradient — non-interactive */}
       <div className="absolute inset-0 pointer-events-none z-10 bg-gradient-to-t from-background/60 via-transparent to-background/40" />
+      {/* DEBUG TEMPORAL — investigando "los radares siguen tardando, ahora
+          más que antes": cuántas consultas dispara un solo gesto de zoom y
+          cuánto tarda cada una, visible sin necesitar el Safari Inspector.
+          Quitar junto con el resto de DEBUG TEMPORAL de useOfficialRadars. */}
+      <div className="absolute left-2 z-30 pointer-events-none rounded-md bg-black/70 px-2 py-1 text-[10px] font-mono text-white"
+        style={{ top: 'calc(env(safe-area-inset-top, 0px) + 0.25rem)' }}>
+        DEBUG radares: total={officialRadars.length} fetches={officialRadarsDebug.fetchCount}{' '}
+        última={officialRadarsDebug.lastFetchMs ?? '—'}ms filas={officialRadarsDebug.lastFetchRows ?? '—'}{' '}
+        {officialRadarsDebug.fetching ? '(pidiendo…)' : ''} pintado={markerEffectMs ?? '—'}ms
+      </div>
       {/* Children (overlays) — wrapper non-interactive; children opt-in via pointer-events-auto */}
       <div className="absolute inset-0 z-20 pointer-events-none">
         {children}

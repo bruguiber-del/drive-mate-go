@@ -107,6 +107,17 @@ async function fetchOfficialRadars(bounds: MapBoundsLike): Promise<OfficialRadar
  */
 export type OfficialRadarsStatus = 'idle' | 'ok' | 'empty' | 'error';
 
+// DEBUG TEMPORAL — para ver EN PANTALLA (sin adivinar) cuántas consultas
+// dispara un solo gesto de zoom y cuánto tarda cada una, mientras se
+// investiga el aviso "los radares siguen tardando, ahora más que antes".
+// Quitar junto con el resto de DEBUG TEMPORAL de este fichero.
+export interface OfficialRadarsDebugInfo {
+  fetchCount: number;
+  lastFetchMs: number | null;
+  lastFetchRows: number | null;
+  fetching: boolean;
+}
+
 export function useOfficialRadars(enabled: boolean, bounds: MapBoundsLike | null) {
   const [radars, setRadars] = useState<OfficialRadar[]>([]);
   // Para poder avisar en pantalla cuando Overpass falla de verdad (en vez
@@ -114,6 +125,12 @@ export function useOfficialRadars(enabled: boolean, bounds: MapBoundsLike | null
   // — sin esto, alguien probando la función no tenía forma de distinguir
   // "no hay radares aquí" de "no se ha podido comprobar".
   const [status, setStatus] = useState<OfficialRadarsStatus>('idle');
+  const [debugInfo, setDebugInfo] = useState<OfficialRadarsDebugInfo>({
+    fetchCount: 0,
+    lastFetchMs: null,
+    lastFetchRows: null,
+    fetching: false,
+  });
   const seenIdsRef = useRef<Set<string>>(new Set());
   const lastFetchBoundsRef = useRef<MapBoundsLike | null>(null);
   const fetchingRef = useRef(false);
@@ -130,14 +147,19 @@ export function useOfficialRadars(enabled: boolean, bounds: MapBoundsLike | null
     // pasaran esos 15s — reportado como "tardan en cargar los radares".
     if (lastFetchBoundsRef.current && isComfortablyInside(b, lastFetchBoundsRef.current)) return;
     fetchingRef.current = true;
+    setDebugInfo((d) => ({ ...d, fetching: true }));
     const queryBounds = padBounds(clampSpan(b));
     lastFetchBoundsRef.current = queryBounds;
+    const startedAt = performance.now();
     try {
       const found = await fetchOfficialRadars(queryBounds);
+      const elapsedMs = Math.round(performance.now() - startedAt);
       if (found === null) {
         setStatus('error');
+        setDebugInfo((d) => ({ ...d, fetchCount: d.fetchCount + 1, lastFetchMs: elapsedMs, lastFetchRows: null, fetching: false }));
       } else {
         setStatus(found.length ? 'ok' : 'empty');
+        setDebugInfo((d) => ({ ...d, fetchCount: d.fetchCount + 1, lastFetchMs: elapsedMs, lastFetchRows: found.length, fetching: false }));
         // Se ACUMULA en vez de reemplazar: al moverte o cambiar de zoom,
         // los radares ya vistos no deben desaparecer del mapa solo porque
         // ahora queden fuera de la zona de la última consulta.
@@ -166,8 +188,9 @@ export function useOfficialRadars(enabled: boolean, bounds: MapBoundsLike | null
       lastFetchBoundsRef.current = null;
       setRadars([]);
       setStatus('idle');
+      setDebugInfo({ fetchCount: 0, lastFetchMs: null, lastFetchRows: null, fetching: false });
     }
   }, [enabled]);
 
-  return { radars, status };
+  return { radars, status, debugInfo };
 }
