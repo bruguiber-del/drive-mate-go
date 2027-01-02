@@ -64,21 +64,25 @@ const USER_AGENT = "ViMatch-RadarSync/1.0 (https://vimatch.lovable.app)";
 
 // Supabase mata la función a los 150s de arrancar, así que hay que cerrar
 // antes de ese límite con margen para guardar lo recogido.
-// 15s se quedaba corto para algunos mosaicos concretos (Canarias, sobre
-// todo): logs de producción muestran "Signal timed out" en MÁS DE UN
-// espejo distinto para el mismo mosaico, que no es lo mismo que un espejo
-// roto — sugiere que esa consulta en particular tarda de verdad más en
-// responder, no que esté bloqueada. Subirlo a 25s no sirvió de nada: la
-// propia consulta llevaba "[timeout:25]" incrustado (el límite que se le
-// pide AL SERVIDOR de Overpass), así que el servidor se rendía a los 25s
-// igual, sin que el cliente llegara nunca a esperar de verdad más tiempo
-// — subir solo el lado cliente sin tocar el de la consulta no cambiaba
-// nada. Ahora se suben los dos a la vez, coordinados, y el margen global
-// se recorta para mantenerse bien por debajo del límite de 150s de la
-// plataforma aun en el peor caso (un mosaico agotando los 3 espejos).
-const OVERPASS_QUERY_TIMEOUT_S = 35;
-const PER_MIRROR_TIMEOUT_MS = 40_000;
-const GLOBAL_DEADLINE_MS = 90_000;
+//
+// Subir el tiempo de espera (primero a 25s, luego 35/40s coordinado con
+// el [timeout:N] de la propia consulta) no arregló el mosaico de
+// Canarias, que seguía fallando cada vez — y de hecho empeoró el
+// resultado global (menos mosaicos cabían en el presupuesto total). Se
+// probó la MISMA consulta, para ese MISMO mosaico, directamente desde
+// fuera de la función: respondió bien en 0.4s y 8.6s en los dos espejos
+// reales — es decir, NO es una consulta lenta. El fallo es intermitente y
+// específico de la red de salida de la función (probable: IPs
+// compartidas de Supabase/Deno Deploy con mala fama en estos espejos
+// gratuitos), no del tiempo que tarda en responder. Por eso: tiempos de
+// espera de vuelta a algo razonable (ya sabemos que una respuesta real
+// tarda segundos, no decenas de segundos) y, en su lugar, reintentar la
+// ronda ENTERA de espejos una vez más si todos fallan a la primera — un
+// fallo de red puntual no suele repetirse dos veces seguidas.
+const OVERPASS_QUERY_TIMEOUT_S = 15;
+const PER_MIRROR_TIMEOUT_MS = 15_000;
+const GLOBAL_DEADLINE_MS = 110_000;
+const TILE_RETRY_DELAY_MS = 1_500;
 const CONCURRENCY = 5;
 const TILE_DEG = 2;
 
@@ -143,22 +147,19 @@ async function fetchFromMirror(url: string, bbox: string): Promise<OverpassNode[
   return data.elements;
 }
 
-// Un cuadro: primer espejo que responda CON DATOS vale. Devuelve null si
-// ninguno pudo con él, para no borrar los radares que ya había en la tabla.
+// Una ronda: primer espejo que responda CON DATOS vale. Devuelve null si
+// ninguno pudo con él esta vez.
 //
 // Una respuesta 200 con 0 elementos no se acepta a la primera: visto en
 // producción que overpass.osm.ch puede contestar "bien" pero vacío para
 // una zona con cientos de radares reales (otro espejo sí los trae) — sin
 // esto, ese falso éxito corta la cadena y nunca llega a probar un espejo
 // que sí tenga los datos. Solo se da una zona por vacía DE VERDAD si
-// TODOS los espejos la devuelven vacía (o fallan).
-async function fetchTile(bbox: string, deadlineAt: number): Promise<OverpassNode[] | null> {
+// TODOS los espejos la devuelven vacía (o fallan) en la MISMA ronda.
+async function attemptAllMirrors(bbox: string, deadlineAt: number): Promise<OverpassNode[] | null> {
   let sawEmptySuccess = false;
   for (const url of OVERPASS_MIRRORS) {
-    if (Date.now() > deadlineAt) {
-      console.warn("[radares] plazo global agotado, se deja de intentar");
-      return sawEmptySuccess ? [] : null;
-    }
+    if (Date.now() > deadlineAt) return sawEmptySuccess ? [] : null;
     try {
       const nodes = await fetchFromMirror(url, bbox);
       if (nodes.length > 0) return nodes;
@@ -168,6 +169,29 @@ async function fetchTile(bbox: string, deadlineAt: number): Promise<OverpassNode
     }
   }
   return sawEmptySuccess ? [] : null;
+}
+
+// Un cuadro: se intenta la ronda completa de espejos hasta dos veces.
+// Probada la MISMA consulta, para el MISMO mosaico que fallaba en
+// producción, directamente desde fuera de la función: respondió bien y
+// rápido — así que el fallo no es que la consulta sea lenta o esté
+// bloqueada sin remedio, es intermitente (de red, probablemente por las
+// IPs compartidas de Supabase/Deno Deploy). Un segundo intento, tras una
+// pausa corta, resuelve justo ese tipo de fallo puntual sin tener que
+// alargar ningún tiempo de espera.
+async function fetchTile(bbox: string, deadlineAt: number): Promise<OverpassNode[] | null> {
+  const first = await attemptAllMirrors(bbox, deadlineAt);
+  if (first !== null) return first;
+  if (Date.now() > deadlineAt) {
+    console.warn("[radares] plazo global agotado, se deja de intentar");
+    return null;
+  }
+  await new Promise((resolve) => setTimeout(resolve, TILE_RETRY_DELAY_MS));
+  if (Date.now() > deadlineAt) {
+    console.warn("[radares] plazo global agotado, se deja de intentar");
+    return null;
+  }
+  return attemptAllMirrors(bbox, deadlineAt);
 }
 
 // Ejecuta las tareas con un máximo de `concurrency` en vuelo a la vez.
