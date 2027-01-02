@@ -30,11 +30,6 @@ const BOUNDS_MARGIN_FACTOR = 0.3;
  *  zona consultada (los radares ya cargados siguen viéndose igual). */
 const MAX_QUERY_SPAN_DEG = 2;
 
-/** Tope de tiempo entre dos consultas, aunque cambies de zoom o te muevas
- *  mucho más rápido que eso — para no abusar de un servicio público y
- *  gratuito. */
-const MIN_MS_BETWEEN_FETCHES = 15_000;
-
 /** Recorta unos bounds al tamaño máximo de consulta, centrados en el mismo
  *  punto — alejar el zoom más allá de esto no pide una zona más grande, se
  *  queda en el tope. */
@@ -121,18 +116,22 @@ export function useOfficialRadars(enabled: boolean, bounds: MapBoundsLike | null
   const [status, setStatus] = useState<OfficialRadarsStatus>('idle');
   const seenIdsRef = useRef<Set<string>>(new Set());
   const lastFetchBoundsRef = useRef<MapBoundsLike | null>(null);
-  const lastFetchAtRef = useRef(0);
   const fetchingRef = useRef(false);
 
   const maybeFetch = useCallback(async (b: MapBoundsLike) => {
     if (fetchingRef.current) return;
-    const now = Date.now();
-    if (now - lastFetchAtRef.current < MIN_MS_BETWEEN_FETCHES) return;
+    // Antes había también un tope de 15s entre consultas, pensado para
+    // cuando esto pedía directamente a Overpass — ya no hace falta: los
+    // radares salen de nuestra propia tabla (official_radars, mantenida
+    // por un cron aparte), una consulta normal y barata a Supabase, y
+    // mapBounds solo cambia en moveend/zoomend (al soltar el gesto), no
+    // en cada frame. Con ese tope, alejar el zoom justo después de
+    // activar el botón de radares se quedaba sin la zona nueva hasta que
+    // pasaran esos 15s — reportado como "tardan en cargar los radares".
     if (lastFetchBoundsRef.current && isComfortablyInside(b, lastFetchBoundsRef.current)) return;
     fetchingRef.current = true;
     const queryBounds = padBounds(clampSpan(b));
     lastFetchBoundsRef.current = queryBounds;
-    lastFetchAtRef.current = now;
     try {
       const found = await fetchOfficialRadars(queryBounds);
       if (found === null) {
