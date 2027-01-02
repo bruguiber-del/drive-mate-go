@@ -189,6 +189,8 @@ const SRC_PREVIEW = 'vm-preview';
 const LYR_PREVIEW = 'vm-preview-line';
 const SRC_DRIVER_ROUTE = 'vm-driver-route';
 const LYR_DRIVER_ROUTE = 'vm-driver-route-line';
+const SRC_OFFICIAL_RADARS = 'vm-official-radars';
+const LYR_OFFICIAL_RADARS = 'vm-official-radars-circle';
 /** Mismo azul que la ruta principal de navegación — el conductor viniendo
  *  hacia ti es, visualmente, "tu" ruta todavía. */
 const DRIVER_ROUTE_COLOR = ROUTE_COLOR;
@@ -1243,9 +1245,6 @@ const MapView = ({
       return;
     }
 
-    roadAlertMarkersRef.current.forEach(mk => mk.remove());
-    roadAlertMarkersRef.current = [];
-
     // Por defecto (showAllRadars=false) solo se DIBUJAN los radares
     // cercanos a ti o en la ruta seleccionada — el resto de tipos de
     // aviso (policía, obras...) se siguen enseñando siempre, y los avisos
@@ -1291,17 +1290,74 @@ const MapView = ({
           return false;
         });
 
-    if (!radarsToRender.length) {
-      requestAnimationFrame(updateMarkerLabelVisibility);
-      return;
+    // Los radares "de base" (OpenStreetMap, sin fila en road_alerts, sin
+    // nada que confirmar/descartar) van aparte, a una capa GeoJSON propia
+    // (abajo) en vez de a un Marker de Mapbox por unidad: con el toggle
+    // "todos los radares" activado y el zoom alejado puede haber cientos a
+    // la vez, y recrear cientos de elementos DOM (con su Popup) CADA VEZ
+    // que cambia algo aquí se notaba muchísimo ("siguen tardando en
+    // aparecer" al alejar el zoom) — una capa de círculos en GPU no tiene
+    // ese coste por punto, así que reaccionar a cientos o a pocos da
+    // exactamente igual. Los reportados desde la app (sí confirmables,
+    // normalmente muchos menos) siguen como Marker de toda la vida.
+    const officialToRender = radarsToRender.filter((a) => a.isOfficial);
+    const reportedToRender = radarsToRender.filter((a) => !a.isOfficial);
+
+    const officialData: GeoJSON.FeatureCollection = {
+      type: 'FeatureCollection',
+      features: officialToRender.map((alert) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [alert.lng, alert.lat] },
+        properties: {},
+      })),
+    };
+    const officialSrc = m.getSource(SRC_OFFICIAL_RADARS) as mapboxgl.GeoJSONSource | undefined;
+    if (officialSrc) {
+      officialSrc.setData(officialData);
+    } else {
+      m.addSource(SRC_OFFICIAL_RADARS, { type: 'geojson', data: officialData });
+      m.addLayer({
+        id: LYR_OFFICIAL_RADARS,
+        type: 'circle',
+        source: SRC_OFFICIAL_RADARS,
+        paint: {
+          'circle-radius': 7,
+          'circle-color': RADAR_POINT_COLOR,
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#ffffff',
+        },
+      });
+      m.on('click', LYR_OFFICIAL_RADARS, (e) => {
+        const feature = e.features?.[0];
+        if (!feature || feature.geometry.type !== 'Point') return;
+        const popupEl = document.createElement('div');
+        popupEl.style.cssText = 'display:flex;flex-direction:column;gap:6px;min-width:150px;';
+        const title = document.createElement('p');
+        title.style.cssText = 'font-size:12px;font-weight:600;color:#111;margin:0;';
+        title.textContent = ROAD_ALERT_LABEL.radar;
+        const sourceNote = document.createElement('p');
+        sourceNote.textContent = 'Radar fijo ya existente (datos de OpenStreetMap)';
+        sourceNote.style.cssText = 'font-size:11px;color:#555;margin:0;';
+        popupEl.appendChild(title);
+        popupEl.appendChild(sourceNote);
+        new mapboxgl.Popup({ offset: 14, closeButton: true })
+          .setLngLat(feature.geometry.coordinates as [number, number])
+          .setDOMContent(popupEl)
+          .addTo(m);
+      });
+      m.on('mouseenter', LYR_OFFICIAL_RADARS, () => { m.getCanvas().style.cursor = 'pointer'; });
+      m.on('mouseleave', LYR_OFFICIAL_RADARS, () => { m.getCanvas().style.cursor = ''; });
     }
 
-    for (const alert of radarsToRender) {
+    roadAlertMarkersRef.current.forEach(mk => mk.remove());
+    roadAlertMarkersRef.current = [];
+
+    for (const alert of reportedToRender) {
       // El radar de tramo necesita decir cuánto dura el control — el resto
       // de tipos no llevan ningún dato extra en la etiqueta. Un radar
       // reportado que todavía no ha llegado a las confirmaciones que hacen
       // falta solo lo ve quien lo puso — se le avisa de que sigue pendiente.
-      const pending = !alert.isOfficial && alert.isMine && alert.confirmations < RADAR_TRUST_CONFIRMATIONS
+      const pending = alert.isMine && alert.confirmations < RADAR_TRUST_CONFIRMATIONS
         && (alert.kind === 'radar' || alert.kind === 'radar_tramo');
       const label =
         (alert.kind === 'radar_tramo' && alert.lengthKm
@@ -1315,32 +1371,21 @@ const MapView = ({
       popupEl.style.cssText = 'display:flex;flex-direction:column;gap:6px;min-width:150px;';
       const title = document.createElement('p');
       title.style.cssText = 'font-size:12px;font-weight:600;color:#111;margin:0;';
+      title.textContent = `${label} — ¿sigue ahí?`;
       popupEl.appendChild(title);
-
-      // Un radar "de base" (OpenStreetMap) no tiene fila en road_alerts —
-      // no hay nada que confirmar/descartar, solo se informa de la fuente.
-      if (alert.isOfficial) {
-        title.textContent = label;
-        const sourceNote = document.createElement('p');
-        sourceNote.textContent = 'Radar fijo ya existente (datos de OpenStreetMap)';
-        sourceNote.style.cssText = 'font-size:11px;color:#555;margin:0;';
-        popupEl.appendChild(sourceNote);
-      } else {
-        title.textContent = `${label} — ¿sigue ahí?`;
-        const row = document.createElement('div');
-        row.style.cssText = 'display:flex;gap:6px;';
-        const yesBtn = document.createElement('button');
-        yesBtn.textContent = 'Sigue ahí';
-        yesBtn.style.cssText = 'flex:1;font-size:11px;padding:4px 8px;border-radius:8px;background:#16a34a;color:white;border:none;';
-        yesBtn.onclick = () => onConfirmRoadAlert?.(alert, true);
-        const noBtn = document.createElement('button');
-        noBtn.textContent = 'Ya no está';
-        noBtn.style.cssText = 'flex:1;font-size:11px;padding:4px 8px;border-radius:8px;background:#dc2626;color:white;border:none;';
-        noBtn.onclick = () => onConfirmRoadAlert?.(alert, false);
-        row.appendChild(yesBtn);
-        row.appendChild(noBtn);
-        popupEl.appendChild(row);
-      }
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:6px;';
+      const yesBtn = document.createElement('button');
+      yesBtn.textContent = 'Sigue ahí';
+      yesBtn.style.cssText = 'flex:1;font-size:11px;padding:4px 8px;border-radius:8px;background:#16a34a;color:white;border:none;';
+      yesBtn.onclick = () => onConfirmRoadAlert?.(alert, true);
+      const noBtn = document.createElement('button');
+      noBtn.textContent = 'Ya no está';
+      noBtn.style.cssText = 'flex:1;font-size:11px;padding:4px 8px;border-radius:8px;background:#dc2626;color:white;border:none;';
+      noBtn.onclick = () => onConfirmRoadAlert?.(alert, false);
+      row.appendChild(yesBtn);
+      row.appendChild(noBtn);
+      popupEl.appendChild(row);
 
       const popup = new mapboxgl.Popup({ offset: 20, closeButton: true }).setDOMContent(popupEl);
 
