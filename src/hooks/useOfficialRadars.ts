@@ -97,6 +97,37 @@ async function fetchOfficialRadars(bounds: MapBoundsLike): Promise<OfficialRadar
   }
 }
 
+/** Tamaño de página de Supabase/PostgREST — por defecto corta cualquier
+ *  select en 1000 filas, así que toda España (miles de radares) necesita
+ *  pedirse en varias tandas con .range(), no de una vez. */
+const PAGE_SIZE = 1000;
+
+/** Toda la tabla, sin filtrar por zona — lo que se pide al activar "ver
+ *  todos los radares": el usuario quiere verlos TODOS nada más encender el
+ *  botón, no solo los que ya caían dentro de la zona visible del mapa. */
+async function fetchAllOfficialRadars(): Promise<OfficialRadar[] | null> {
+  try {
+    const all: OfficialRadar[] = [];
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data, error } = await supabase
+        .from('official_radars')
+        .select('id, lat, lng, maxspeed_kmh')
+        .range(from, from + PAGE_SIZE - 1);
+      if (error) {
+        console.warn('[radares] lectura completa de official_radars falló', error);
+        return null;
+      }
+      const page = data ?? [];
+      all.push(...page.map((r) => ({ id: r.id, lat: r.lat, lng: r.lng, maxspeedKmh: r.maxspeed_kmh })));
+      if (page.length < PAGE_SIZE) break;
+    }
+    return all;
+  } catch (err) {
+    console.warn('[radares] lectura completa de official_radars falló', err);
+    return null;
+  }
+}
+
 /**
  * Radares fijos "de base" — ya existentes en la carretera según
  * OpenStreetMap, visibles sin que ningún usuario de la app tenga que
@@ -118,7 +149,7 @@ export interface OfficialRadarsDebugInfo {
   fetching: boolean;
 }
 
-export function useOfficialRadars(enabled: boolean, bounds: MapBoundsLike | null) {
+export function useOfficialRadars(enabled: boolean, bounds: MapBoundsLike | null, showAll = false) {
   const [radars, setRadars] = useState<OfficialRadar[]>([]);
   // Para poder avisar en pantalla cuando Overpass falla de verdad (en vez
   // de quedarse mudo igual que si la zona simplemente no tuviera radares)
@@ -134,6 +165,7 @@ export function useOfficialRadars(enabled: boolean, bounds: MapBoundsLike | null
   const seenIdsRef = useRef<Set<string>>(new Set());
   const lastFetchBoundsRef = useRef<MapBoundsLike | null>(null);
   const fetchingRef = useRef(false);
+  const fetchedAllRef = useRef(false);
 
   const maybeFetch = useCallback(async (b: MapBoundsLike) => {
     if (fetchingRef.current) return;
@@ -175,9 +207,39 @@ export function useOfficialRadars(enabled: boolean, bounds: MapBoundsLike | null
   }, []);
 
   useEffect(() => {
-    if (!enabled || !bounds) return;
+    if (!enabled || !bounds || showAll) return;
     maybeFetch(bounds);
-  }, [enabled, bounds, maybeFetch]);
+  }, [enabled, bounds, showAll, maybeFetch]);
+
+  // "Ver todos los radares": en vez de ir acumulando solo lo que cae dentro
+  // de la zona visible (lo de arriba), se pide la tabla entera de golpe, una
+  // sola vez por cada vez que se enciende el botón — es justo lo que se
+  // pidió ("que aparezcan todos los radares de España" al activarlo), no
+  // algo que dependa de a qué zona esté mirando el mapa en ese momento.
+  useEffect(() => {
+    if (!enabled || !showAll || fetchedAllRef.current) return;
+    fetchedAllRef.current = true;
+    fetchingRef.current = true;
+    setDebugInfo((d) => ({ ...d, fetching: true }));
+    const startedAt = performance.now();
+    (async () => {
+      const found = await fetchAllOfficialRadars();
+      const elapsedMs = Math.round(performance.now() - startedAt);
+      if (found === null) {
+        setStatus('error');
+        setDebugInfo((d) => ({ ...d, fetchCount: d.fetchCount + 1, lastFetchMs: elapsedMs, lastFetchRows: null, fetching: false }));
+      } else {
+        setStatus(found.length ? 'ok' : 'empty');
+        setDebugInfo((d) => ({ ...d, fetchCount: d.fetchCount + 1, lastFetchMs: elapsedMs, lastFetchRows: found.length, fetching: false }));
+        const fresh = found.filter((r) => !seenIdsRef.current.has(r.id));
+        if (fresh.length) {
+          fresh.forEach((r) => seenIdsRef.current.add(r.id));
+          setRadars((prev) => [...prev, ...fresh]);
+        }
+      }
+      fetchingRef.current = false;
+    })();
+  }, [enabled, showAll]);
 
   // Al desactivarse (mapa oculto) se limpia todo — al volver a activarse,
   // mejor pedir datos frescos que arrastrar los de una sesión anterior que
@@ -186,11 +248,18 @@ export function useOfficialRadars(enabled: boolean, bounds: MapBoundsLike | null
     if (!enabled) {
       seenIdsRef.current = new Set();
       lastFetchBoundsRef.current = null;
+      fetchedAllRef.current = false;
       setRadars([]);
       setStatus('idle');
       setDebugInfo({ fetchCount: 0, lastFetchMs: null, lastFetchRows: null, fetching: false });
     }
   }, [enabled]);
+
+  // Al apagar "ver todos" se permite que, si se vuelve a encender, se pida
+  // otra vez de cero — por si el cron trajo radares nuevos mientras tanto.
+  useEffect(() => {
+    if (!showAll) fetchedAllRef.current = false;
+  }, [showAll]);
 
   return { radars, status, debugInfo };
 }

@@ -466,7 +466,7 @@ const MapView = ({
   // no solo mientras hay ruta activa: también mirando el mapa sin navegar,
   // a petición explícita ("si hago pequeño el mapa, poder ver los radares
   // donde están todos posicionados").
-  const { radars: officialRadars, status: officialRadarsStatus, debugInfo: officialRadarsDebug } = useOfficialRadars(mapReady, mapBounds);
+  const { radars: officialRadars, status: officialRadarsStatus, debugInfo: officialRadarsDebug } = useOfficialRadars(mapReady, mapBounds, showAllRadars);
   useEffect(() => {
     onOfficialRadarsStatusChange?.(officialRadarsStatus, officialRadars.length);
   }, [officialRadarsStatus, officialRadars.length, onOfficialRadarsStatusChange]);
