@@ -64,8 +64,15 @@ const USER_AGENT = "ViMatch-RadarSync/1.0 (https://vimatch.lovable.app)";
 
 // Supabase mata la función a los 150s de arrancar, así que hay que cerrar
 // antes de ese límite con margen para guardar lo recogido.
-const PER_MIRROR_TIMEOUT_MS = 15_000;
-const GLOBAL_DEADLINE_MS = 110_000;
+// 15s se quedaba corto para algunos mosaicos concretos (Canarias, sobre
+// todo): logs de producción muestran "Signal timed out" en MÁS DE UN
+// espejo distinto para el mismo mosaico, que no es lo mismo que un espejo
+// roto — sugiere que esa consulta en particular tarda de verdad más de
+// 15s en responder, no que esté bloqueada. Subido a 25s y el margen global
+// bajado un poco para mantenerse bien por debajo del límite de 150s de la
+// plataforma aun en el peor caso (un mosaico agotando los 3 espejos).
+const PER_MIRROR_TIMEOUT_MS = 25_000;
+const GLOBAL_DEADLINE_MS = 100_000;
 const CONCURRENCY = 5;
 const TILE_DEG = 2;
 
