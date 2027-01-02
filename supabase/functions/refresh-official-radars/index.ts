@@ -67,12 +67,18 @@ const USER_AGENT = "ViMatch-RadarSync/1.0 (https://vimatch.lovable.app)";
 // 15s se quedaba corto para algunos mosaicos concretos (Canarias, sobre
 // todo): logs de producción muestran "Signal timed out" en MÁS DE UN
 // espejo distinto para el mismo mosaico, que no es lo mismo que un espejo
-// roto — sugiere que esa consulta en particular tarda de verdad más de
-// 15s en responder, no que esté bloqueada. Subido a 25s y el margen global
-// bajado un poco para mantenerse bien por debajo del límite de 150s de la
+// roto — sugiere que esa consulta en particular tarda de verdad más en
+// responder, no que esté bloqueada. Subirlo a 25s no sirvió de nada: la
+// propia consulta llevaba "[timeout:25]" incrustado (el límite que se le
+// pide AL SERVIDOR de Overpass), así que el servidor se rendía a los 25s
+// igual, sin que el cliente llegara nunca a esperar de verdad más tiempo
+// — subir solo el lado cliente sin tocar el de la consulta no cambiaba
+// nada. Ahora se suben los dos a la vez, coordinados, y el margen global
+// se recorta para mantenerse bien por debajo del límite de 150s de la
 // plataforma aun en el peor caso (un mosaico agotando los 3 espejos).
-const PER_MIRROR_TIMEOUT_MS = 25_000;
-const GLOBAL_DEADLINE_MS = 100_000;
+const OVERPASS_QUERY_TIMEOUT_S = 35;
+const PER_MIRROR_TIMEOUT_MS = 40_000;
+const GLOBAL_DEADLINE_MS = 90_000;
 const CONCURRENCY = 5;
 const TILE_DEG = 2;
 
@@ -120,7 +126,7 @@ function buildTiles(): string[] {
 }
 
 async function fetchFromMirror(url: string, bbox: string): Promise<OverpassNode[]> {
-  const body = `data=${encodeURIComponent(`[out:json][timeout:25];node["highway"="speed_camera"](${bbox});out body;`)}`;
+  const body = `data=${encodeURIComponent(`[out:json][timeout:${OVERPASS_QUERY_TIMEOUT_S}];node["highway"="speed_camera"](${bbox});out body;`)}`;
   const response = await fetch(url, {
     method: "POST",
     headers: {
