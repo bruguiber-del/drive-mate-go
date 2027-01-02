@@ -425,15 +425,32 @@ const MapView = ({
   useEffect(() => {
     if (!map.current || !mapReady) return;
     const m = map.current;
+    let debounceId: ReturnType<typeof setTimeout> | undefined;
     const updateBounds = () => {
       const b = m.getBounds();
       if (!b) return;
       setMapBounds({ north: b.getNorth(), south: b.getSouth(), east: b.getEast(), west: b.getWest() });
     };
+    // "move"/"zoom" (no solo "moveend"/"zoomend") para no esperar a que el
+    // gesto termine DEL TODO, inercia incluida — en un pellizco de zoom
+    // hacia fuera eso solo ya puede tardar 1-2s, y encima tapaba el efecto
+    // de haber quitado el límite de 15s entre consultas (reportado como
+    // "siguen tardando en aparecer" los radares). Con un debounce corto
+    // durante el propio gesto, la zona nueva se pide bastante antes de que
+    // el mapa se quede quieto del todo.
+    const scheduleUpdate = () => {
+      if (debounceId) clearTimeout(debounceId);
+      debounceId = setTimeout(updateBounds, 150);
+    };
     updateBounds();
+    m.on('move', scheduleUpdate);
+    m.on('zoom', scheduleUpdate);
     m.on('moveend', updateBounds);
     m.on('zoomend', updateBounds);
     return () => {
+      if (debounceId) clearTimeout(debounceId);
+      m.off('move', scheduleUpdate);
+      m.off('zoom', scheduleUpdate);
       m.off('moveend', updateBounds);
       m.off('zoomend', updateBounds);
     };
