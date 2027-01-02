@@ -125,21 +125,31 @@ async function fetchFromMirror(url: string, bbox: string): Promise<OverpassNode[
   return data.elements;
 }
 
-// Un cuadro: primer espejo que responda vale. Devuelve null si ninguno
-// pudo con él, para no borrar los radares que ya había en la tabla.
+// Un cuadro: primer espejo que responda CON DATOS vale. Devuelve null si
+// ninguno pudo con él, para no borrar los radares que ya había en la tabla.
+//
+// Una respuesta 200 con 0 elementos no se acepta a la primera: visto en
+// producción que overpass.osm.ch puede contestar "bien" pero vacío para
+// una zona con cientos de radares reales (otro espejo sí los trae) — sin
+// esto, ese falso éxito corta la cadena y nunca llega a probar un espejo
+// que sí tenga los datos. Solo se da una zona por vacía DE VERDAD si
+// TODOS los espejos la devuelven vacía (o fallan).
 async function fetchTile(bbox: string, deadlineAt: number): Promise<OverpassNode[] | null> {
+  let sawEmptySuccess = false;
   for (const url of OVERPASS_MIRRORS) {
     if (Date.now() > deadlineAt) {
       console.warn("[radares] plazo global agotado, se deja de intentar");
-      return null;
+      return sawEmptySuccess ? [] : null;
     }
     try {
-      return await fetchFromMirror(url, bbox);
+      const nodes = await fetchFromMirror(url, bbox);
+      if (nodes.length > 0) return nodes;
+      sawEmptySuccess = true;
     } catch (e) {
       console.warn(`[radares] ${url} ${bbox} falló:`, e instanceof Error ? e.message : e);
     }
   }
-  return null;
+  return sawEmptySuccess ? [] : null;
 }
 
 // Ejecuta las tareas con un máximo de `concurrency` en vuelo a la vez.
