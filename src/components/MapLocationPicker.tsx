@@ -33,10 +33,6 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
   );
   const [styleFlash, setStyleFlash] = useState<string | null>(null);
   const styleFlashTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
-  // DEBUG TEMPORAL — para confirmar sin más rondas de capturas si quitar
-  // framer-motion ha arreglado el arrastre: un texto en vivo (no bloquea
-  // nada, a diferencia de un alert()) con el centro actual del mapa.
-  const [liveCenterText, setLiveCenterText] = useState('');
   // setStyle() tarda un momento en cargar (pide de red el estilo nuevo
   // entero). Si se pulsa el botón otra vez ANTES de que termine (o antes
   // de que cargue el estilo inicial del mapa), mapbox-gl se queda a medio
@@ -94,14 +90,6 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
     // de capas.
     requestAnimationFrame(() => map.current?.resize());
     setTimeout(() => map.current?.resize(), 300);
-
-    // DEBUG TEMPORAL
-    const updateLiveCenter = () => {
-      const c = map.current?.getCenter();
-      if (c) setLiveCenterText(`${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}`);
-    };
-    map.current.on('move', updateLiveCenter);
-    updateLiveCenter();
 
     // El primer estilo (con el que se crea el mapa, arriba) también tarda
     // en cargar — hasta que no termine, cualquier setStyle() de en medio
@@ -252,7 +240,7 @@ const MapLocationPicker = ({ isOpen, onClose, onConfirm, initialCenter }: MapLoc
           <X className="w-4 h-4" />
         </Button>
         <div className="glass-strong rounded-full px-3 py-1.5 text-xs font-medium text-foreground">
-          {styleFlash ? `Mapa: ${styleFlash}` : `DEBUG ${liveCenterText}`}
+          {styleFlash ? `Mapa: ${styleFlash}` : 'Mueve el mapa para elegir el sitio'}
         </div>
         <Button variant="glass" size="icon-sm" onClick={handleCycleMapStyle} aria-label="Cambiar tipo de mapa">
           <Layers className="w-4 h-4" />
