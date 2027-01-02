@@ -40,15 +40,20 @@ function authenticatedByServiceRole(req: Request): boolean {
 // Reprobado el 2027-01-02: los espejos gratuitos de Overpass cambian de
 // estado constantemente (son de terceros, sin garantías), así que esta
 // lista se revisa de vez en cuando en vez de darla por buena para
-// siempre — el pedido del 2026-12-20 ya no se sostenía (maps.mail.ru daba
-// 504 y overpass.openstreetmap.fr alternaba entre responder bien y dar
-// 405, probablemente repartido entre varias máquinas detrás del mismo
-// dominio). overpass.osm.ch respondió limpio y rápido en la prueba de
-// hoy, así que pasa a ir primero. overpass-api.de sigue sin responder
-// (antes 406, ahora directamente rechaza la conexión) — se mantiene el
-// último por si alguna vez vuelve, pero no se espera que sirva de nada.
+// siempre — el pedido del 2026-12-20 ya no se sostenía del todo
+// (maps.mail.ru daba 504 y overpass.openstreetmap.fr alternaba entre
+// responder bien y dar 405, probablemente repartido entre varias
+// máquinas detrás del mismo dominio), pero siguen siendo los únicos que
+// alguna vez devuelven datos reales. overpass.osm.ch se probó y se quitó
+// otra vez: contesta 200 rápido pero SIEMPRE con 0 elementos (confirmado
+// con una zona real con cientos de radares) — no es que falle, es que
+// nunca tiene datos, y como fetchTile solo da una zona por vacía de
+// verdad cuando TODOS los espejos coinciden en que está vacía, tenerlo en
+// la lista enmascaraba fallos reales de los demás espejos como si la zona
+// sencillamente no tuviera radares. overpass-api.de sigue sin responder
+// (antes 406, ahora rechaza la conexión) — se mantiene el último por si
+// alguna vez vuelve, pero no se espera que sirva de nada.
 const OVERPASS_MIRRORS = [
-  "https://overpass.osm.ch/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
   "https://overpass.openstreetmap.fr/api/interpreter",
   "https://overpass-api.de/api/interpreter",
