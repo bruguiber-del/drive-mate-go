@@ -37,11 +37,18 @@ function authenticatedByServiceRole(req: Request): boolean {
   return timingSafeEqual(digest(token), digest(serviceRoleKey));
 }
 
-// Orden probado el 2026-12-20: maps.mail.ru y overpass.openstreetmap.fr
-// devuelven datos; los espejos "oficiales" (overpass-api.de, lz4, z)
-// contestan 406 o rechazan la conexión desde nuestras salidas, y kumi
-// devuelve páginas HTML de error. Se mantienen como último respaldo.
+// Reprobado el 2027-01-02: los espejos gratuitos de Overpass cambian de
+// estado constantemente (son de terceros, sin garantías), así que esta
+// lista se revisa de vez en cuando en vez de darla por buena para
+// siempre — el pedido del 2026-12-20 ya no se sostenía (maps.mail.ru daba
+// 504 y overpass.openstreetmap.fr alternaba entre responder bien y dar
+// 405, probablemente repartido entre varias máquinas detrás del mismo
+// dominio). overpass.osm.ch respondió limpio y rápido en la prueba de
+// hoy, así que pasa a ir primero. overpass-api.de sigue sin responder
+// (antes 406, ahora directamente rechaza la conexión) — se mantiene el
+// último por si alguna vez vuelve, pero no se espera que sirva de nada.
 const OVERPASS_MIRRORS = [
+  "https://overpass.osm.ch/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
   "https://overpass.openstreetmap.fr/api/interpreter",
   "https://overpass-api.de/api/interpreter",
