@@ -296,7 +296,13 @@ const ScheduledRideSearchPanel = ({ currentLocation, passengerName, myBookings }
             Elegir en el mapa
           </Button>
         </div>
-        <PlacePicker placeholder="¿Desde dónde sales?" initialValue={origin?.name ?? ''} onSelect={setOrigin} userLocation={currentLocation} />
+        <PlacePicker
+          placeholder="¿Desde dónde sales?"
+          initialValue={origin?.name ?? ''}
+          onSelect={setOrigin}
+          userLocation={currentLocation}
+          currentCoords={origin ? [origin.lat, origin.lng] : null}
+        />
       </div>
 
       <div>
@@ -314,7 +320,13 @@ const ScheduledRideSearchPanel = ({ currentLocation, passengerName, myBookings }
           <MapIcon className="w-4 h-4 mr-1.5" />
           Elegir en el mapa
         </Button>
-        <PlacePicker placeholder="O busca una dirección..." initialValue={destination?.name ?? ''} onSelect={setDestination} userLocation={currentLocation} />
+        <PlacePicker
+          placeholder="O busca una dirección..."
+          initialValue={destination?.name ?? ''}
+          onSelect={setDestination}
+          userLocation={currentLocation}
+          currentCoords={destination ? [destination.lat, destination.lng] : null}
+        />
       </div>
 
       {mapPickerTarget && (

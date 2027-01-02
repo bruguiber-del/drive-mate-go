@@ -26,6 +26,14 @@ interface PlacePickerProps {
    *  normal (p. ej. "blanca dona eivissa") puede devolver calles de otras
    *  provincias antes que nada de donde estás de verdad. */
   userLocation?: [number, number] | null;
+  /** Coordenadas [lat, lng] del sitio ya elegido (por GPS o "Elegir en el
+   *  mapa"), si las hay. Con esto, editar el texto a mano y salir del
+   *  campo corrige solo el NOMBRE guardado, sin mover el punto — hace
+   *  falta porque la geocodificación inversa de Mapbox a veces etiqueta
+   *  mal un edificio de esquina (calle distinta a la real) aunque el
+   *  punto en el mapa esté perfectamente puesto, y hasta ahora no había
+   *  forma de arreglar solo el nombre sin elegir otra sugerencia entera. */
+  currentCoords?: [number, number] | null;
 }
 
 const newSessionToken = () =>
@@ -38,7 +46,7 @@ const newSessionToken = () =>
  *  palabras finales que NavigationSearch — la geocodificación clásica de
  *  Mapbox (geocoding/v5) que usaba antes buscaba mucho peor: "blanca dona
  *  eivissa" no encontraba nada cercano, solo calles de otras provincias. */
-const PlacePicker = ({ placeholder = 'Buscar dirección...', initialValue = '', onSelect, userLocation }: PlacePickerProps) => {
+const PlacePicker = ({ placeholder = 'Buscar dirección...', initialValue = '', onSelect, userLocation, currentCoords }: PlacePickerProps) => {
   const [query, setQuery] = useState(initialValue);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -187,6 +195,18 @@ const PlacePicker = ({ placeholder = 'Buscar dirección...', initialValue = '', 
             // nativo descontrolado.
             const target = e.currentTarget;
             setTimeout(() => target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
+          }}
+          onBlur={() => {
+            // Si se toca una sugerencia de la lista, este blur salta ANTES
+            // que su onClick (handlePick) — no pasa nada: handlePick llama
+            // a onSelect justo después y gana él, con las coordenadas de
+            // esa sugerencia. Aquí solo cubre el caso en que NO se elige
+            // ninguna sugerencia: el usuario corrige el texto a mano y
+            // sale del campo, y eso debe guardar el nombre corregido sin
+            // tocar el punto ya puesto en el mapa/GPS.
+            const trimmed = query.trim();
+            if (!currentCoords || !trimmed || trimmed === initialValue.trim()) return;
+            onSelect({ name: trimmed, lat: currentCoords[0], lng: currentCoords[1] });
           }}
           className="w-full pl-9 pr-8 py-2.5 bg-muted rounded-lg text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
         />

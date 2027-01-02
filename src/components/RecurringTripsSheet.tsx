@@ -621,6 +621,7 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
                       initialValue={destination?.name ?? ''}
                       onSelect={setDestination}
                       userLocation={currentLocation}
+                      currentCoords={destination ? [destination.lat, destination.lng] : null}
                     />
                     {currentDestination && !destination && (
                       <p className="text-[11px] text-muted-foreground mt-1">
@@ -665,6 +666,7 @@ const RecurringTripsSheet = ({ isOpen, onClose, currentDestination, currentLocat
                       initialValue={origin?.name ?? ''}
                       onSelect={setOrigin}
                       userLocation={currentLocation}
+                      currentCoords={origin ? [origin.lat, origin.lng] : null}
                     />
                     {origin && (
                       <p className="text-[11px] text-muted-foreground mt-1 truncate">Saldrás desde: {origin.name}</p>

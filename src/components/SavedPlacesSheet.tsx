@@ -428,6 +428,7 @@ const SavedPlacesSheet = ({ isOpen, onClose, currentLocation, places, initialKin
                     initialValue={place?.name ?? ''}
                     onSelect={setPlace}
                     userLocation={currentLocation}
+                    currentCoords={place ? [place.lat, place.lng] : null}
                   />
 
                   <div className="flex gap-2 pt-1">
